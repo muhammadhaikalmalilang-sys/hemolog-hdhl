@@ -362,8 +362,14 @@ export function toLogbookRow(data: Partial<LogbookEntry>): DbRow {
   if (data.postWeight !== undefined) row.post_weight = Number(data.postWeight) || 0;
   if (data.preBp !== undefined) row.pre_bp = data.preBp;
   if (data.postBp !== undefined) row.post_bp = data.postBp;
-  if (data.ufGoal !== undefined) row.uf_goal = Number(data.ufGoal) || 0;
-  if (data.ufAchieved !== undefined) row.uf_achieved = Number(data.ufAchieved) || 0;
+  if (data.ufGoal !== undefined) {
+    const n = Number(data.ufGoal);
+    row.uf_goal = Number.isNaN(n) || n < 0 || n > 5000 ? 0 : n;
+  }
+  if (data.ufAchieved !== undefined) {
+    const n = Number(data.ufAchieved);
+    row.uf_achieved = Number.isNaN(n) || n < 0 || n > 5000 ? 0 : n;
+  }
   if (data.vascularAccess !== undefined) row.vascular_access = data.vascularAccess;
   if (data.heparinType !== undefined) row.heparin_type = data.heparinType;
   if (data.complications !== undefined) row.complications = data.complications;

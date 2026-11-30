@@ -95,6 +95,24 @@ import type {
 
 import { VerificationBadge } from '../ui/StatusBadge';
 
+const MAX_UFG_ML = 5000;
+
+function sanitizeUfgInput(raw: string): { value: string; exceeded: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: '', exceeded: false };
+  const num = Number(trimmed);
+  if (Number.isNaN(num)) return { value: '', exceeded: false };
+  if (num < 0) return { value: '0', exceeded: false };
+  if (num > MAX_UFG_ML) return { value: '0', exceeded: true };
+  return { value: raw, exceeded: false };
+}
+
+function normalizeUfgNumber(raw: unknown): number {
+  const num = Number(raw);
+  if (Number.isNaN(num) || num < 0 || num > MAX_UFG_ML) return 0;
+  return num;
+}
+
 interface LogbookWizardModalProps {
   editingEntry: LogbookEntry | null;
   readOnly?: boolean;
@@ -955,6 +973,7 @@ export function LogbookWizardModal({
   const [ufGoal, setUfGoal] = useState(
     editingEntry ? String(editingEntry.ufGoal ?? '') : ''
   );
+  const [ufGoalLimitExceeded, setUfGoalLimitExceeded] = useState(false);
   const [vascularAccess, setVascularAccess] = useState<VascularAccessType>(
     editingEntry?.vascularAccess || resolvedInitialPatient?.vascularAccess || 'AV Fistula'
   );
@@ -1103,6 +1122,7 @@ export function LogbookWizardModal({
   const [ufAchieved, setUfAchieved] = useState(
     editingEntry ? String(editingEntry.ufAchieved ?? '') : ''
   );
+  const [ufAchievedLimitExceeded, setUfAchievedLimitExceeded] = useState(false);
   const initialPostBpParts = (editingEntry?.postBp || '').split('/');
   const [postSystolicBp, setPostSystolicBp] = useState(
     editingEntry && initialPostBpParts[0] ? initialPostBpParts[0].trim() : ''
@@ -1265,6 +1285,7 @@ export function LogbookWizardModal({
     setBfr(d?.section3.bfr || '');
     setDfr(d?.section3.dfr || '');
     setUfGoal(String(entry.ufGoal ?? ''));
+    setUfGoalLimitExceeded(false);
     setVascularAccess(entry.vascularAccess || 'AV Fistula');
     setSelectedAccessOption(
       entry.vascularAccess === 'CDL' || entry.vascularAccess === 'CVC'
@@ -1361,6 +1382,7 @@ export function LogbookWizardModal({
     setBleedingStopMinutes(d?.section6.bleedingStopMinutes || '10');
     setPostWeight(String(entry.postWeight ?? ''));
     setUfAchieved(String(entry.ufAchieved ?? ''));
+    setUfAchievedLimitExceeded(false);
     const nextPostBpParts = (entry.postBp || '').split('/');
     setPostSystolicBp(nextPostBpParts[0] ? nextPostBpParts[0].trim() : '');
     setPostDiastolicBp(nextPostBpParts[1] ? nextPostBpParts[1].trim() : '');
@@ -1734,14 +1756,21 @@ export function LogbookWizardModal({
     nextBfr: string,
     nextDfr: string,
     nextHeparinDose: string
-  ) =>
-    Boolean(
+  ) => {
+    const parsedUf = Number(nextUfGoal);
+    const ufValid =
+      Boolean(nextUfGoal.trim()) &&
+      !Number.isNaN(parsedUf) &&
+      parsedUf >= 0 &&
+      parsedUf <= MAX_UFG_ML;
+    return Boolean(
       nextDuration.trim() &&
-        nextUfGoal.trim() &&
+        ufValid &&
         nextBfr.trim() &&
         nextDfr.trim() &&
         nextHeparinDose.trim()
     );
+  };
 
   const updatePoint31Selection = (
     nextServiceStatus: 'Rawat Jalan' | 'Rawat Inap' | '',
@@ -1863,7 +1892,13 @@ export function LogbookWizardModal({
     setPostBp(nextPostBp);
     setUfAchieved(nextUf);
     setKtv(nextKtv);
-    const complete = Boolean(s && d && nextUf.trim() && nextKtv.trim());
+    const parsedUfAchieved = Number(nextUf);
+    const ufAchievedValid =
+      Boolean(nextUf.trim()) &&
+      !Number.isNaN(parsedUfAchieved) &&
+      parsedUfAchieved >= 0 &&
+      parsedUfAchieved <= MAX_UFG_ML;
+    const complete = Boolean(s && d && ufAchievedValid && nextKtv.trim());
     setSpoChecklist((prev) => ({
       ...prev,
       '6.3': complete ? 'DIKERJAKAN' : 'TIDAK DIKERJAKAN',
@@ -1891,6 +1926,9 @@ export function LogbookWizardModal({
       return 'Wajib mengisi kedua kolom Sistolik dan Diastolik terlebih dahulu pada Poin 3.3.';
     }
     if (pointId === '3.5' && !isPoint35Complete(dialysisDurationHours, ufGoal, bfr, dfr, loadingDose)) {
+      if (ufGoal.trim() && (Number.isNaN(Number(ufGoal)) || Number(ufGoal) < 0 || Number(ufGoal) > MAX_UFG_ML)) {
+        return 'Target UFG maksimal 5.000 mL (tidak boleh lebih dari 5.000 mL) pada Poin 3.5.';
+      }
       return 'Wajib mengisi kolom Waktu Dialisis / Time, Target UFG, QB, QD, dan Dosis Heparin terlebih dahulu pada Poin 3.5.';
     }
     if (pointId === '3.6' && !selectedAccessOption) {
@@ -1904,6 +1942,13 @@ export function LogbookWizardModal({
       (!postSystolicBp.trim() || !postDiastolicBp.trim() || !ufAchieved.trim() || !ktv.trim())
     ) {
       return 'Wajib mengisi semua kolom (Sistolik, Diastolik, Nilai UFG Tercapai, dan KT/V) terlebih dahulu pada Poin 6.3.';
+    }
+    if (
+      pointId === '6.3' &&
+      ufAchieved.trim() &&
+      (Number.isNaN(Number(ufAchieved)) || Number(ufAchieved) < 0 || Number(ufAchieved) > MAX_UFG_ML)
+    ) {
+      return 'Nilai UFG Tercapai maksimal 5.000 mL (tidak boleh lebih dari 5.000 mL) pada Poin 6.3.';
     }
     const meta = pointTemplateMap.get(pointId);
     if (meta?.customFields && meta.customFields.length > 0) {
@@ -2561,6 +2606,13 @@ export function LogbookWizardModal({
       if (isPointVisible('3.4') && !informedConsent) {
         return 'Persetujuan tindakan (Informed Consent) harus terverifikasi.';
       }
+      if (
+        isPointVisible('3.5') &&
+        ufGoal.trim() &&
+        (Number.isNaN(Number(ufGoal)) || Number(ufGoal) < 0 || Number(ufGoal) > MAX_UFG_ML)
+      ) {
+        return 'Target UFG maksimal 5.000 mL (tidak boleh lebih dari 5.000 mL) pada Poin 3.5 (Bagian 3).';
+      }
     }
     if (targetStep === 6) {
       if (
@@ -2568,6 +2620,13 @@ export function LogbookWizardModal({
         (!postSystolicBp.trim() || !postDiastolicBp.trim() || !ufAchieved.trim() || !ktv.trim())
       ) {
         return 'Wajib mengisi semua kolom (Sistolik, Diastolik, Nilai UFG Tercapai, dan KT/V) pada Poin 6.3 (Bagian 6).';
+      }
+      if (
+        isPointVisible('6.3') &&
+        ufAchieved.trim() &&
+        (Number.isNaN(Number(ufAchieved)) || Number(ufAchieved) < 0 || Number(ufAchieved) > MAX_UFG_ML)
+      ) {
+        return 'Nilai UFG Tercapai maksimal 5.000 mL (tidak boleh lebih dari 5.000 mL) pada Poin 6.3 (Bagian 6).';
       }
       if (isPointVisible('3.2') && !postWeight.trim()) {
         return 'Lengkapi Berat Badan Pulang (Post-HD) pada Poin 3.2 (Bagian 3).';
@@ -2980,8 +3039,8 @@ export function LogbookWizardModal({
       postWeight: Math.min(300, Math.max(0, Number(postWeight) || 0)),
       preBp: safePreBp,
       postBp: safePostBp,
-      ufGoal: Math.min(10000, Math.max(0, Number(ufGoal) || 0)),
-      ufAchieved: Math.min(10000, Math.max(0, Number(ufAchieved) || 0)),
+      ufGoal: normalizeUfgNumber(ufGoal),
+      ufAchieved: normalizeUfgNumber(ufAchieved),
       vascularAccess: safeVascularAccess,
       heparinType: safeHeparinType,
       complications: clampString(complications || 'Tidak ada', 300),
@@ -4304,8 +4363,10 @@ export function LogbookWizardModal({
                       <button
                         type="button"
                         onClick={() => {
-                          const val = String(idwgMetrics.ufEstimateMl);
+                          const exceeded = idwgMetrics.ufEstimateMl > MAX_UFG_ML;
+                          const val = exceeded ? '0' : String(idwgMetrics.ufEstimateMl);
                           setUfGoal(val);
+                          setUfGoalLimitExceeded(exceeded);
                           syncPoint35Checklist(
                             dialysisDurationHours,
                             val,
@@ -4326,7 +4387,9 @@ export function LogbookWizardModal({
                       : '—'}
                   </span>
                   <span className="block text-[10px] text-slate-400">
-                    Acuan target UFG (Poin 3.5)
+                    {idwgMetrics.ready && idwgMetrics.ufEstimateMl > MAX_UFG_ML
+                      ? 'Melebihi 5.000 mL (otomatis kembali ke 0 mL saat diisi)'
+                      : 'Acuan target UFG (Poin 3.5)'}
                   </span>
                 </div>
 
@@ -4411,16 +4474,20 @@ export function LogbookWizardModal({
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">
-                  Target UFG
+                  Target UFG <span className="text-slate-400 font-normal">(Maks. 5.000 mL)</span>
                 </label>
                 <div className="relative">
                   <input
                     type="number"
+                    min={0}
+                    max={MAX_UFG_ML}
+                    step={1}
                     value={ufGoal}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setUfGoal(val);
-                      syncPoint35Checklist(dialysisDurationHours, val, bfr, dfr, loadingDose);
+                      const { value, exceeded } = sanitizeUfgInput(e.target.value);
+                      setUfGoal(value);
+                      setUfGoalLimitExceeded(exceeded);
+                      syncPoint35Checklist(dialysisDurationHours, value, bfr, dfr, loadingDose);
                     }}
                     className="w-full rounded-lg border border-slate-300 bg-white pl-3 pr-10 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
                   />
@@ -4428,6 +4495,11 @@ export function LogbookWizardModal({
                     mL
                   </span>
                 </div>
+                {(ufGoalLimitExceeded || (ufGoal.trim() !== '' && Number(ufGoal) > MAX_UFG_ML)) && (
+                  <p className="mt-1 text-[10px] font-medium text-amber-700">
+                    Melebihi 5.000 mL, otomatis kembali ke 0 mL.
+                  </p>
+                )}
               </div>
 
               <div>
@@ -5008,7 +5080,7 @@ export function LogbookWizardModal({
               <div className="sm:col-span-4">
                 <label className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-600 mb-1.5">
                   <span>
-                    Nilai UFG Tercapai <span className="text-slate-400 font-normal">(mL)</span>
+                    Nilai UFG Tercapai <span className="text-slate-400 font-normal">(Maks. 5.000 mL)</span>
                   </span>
                   <span className="text-[10px] font-semibold text-[#0e4e78]">
                     Target UFG: {ufGoal.trim() ? `${ufGoal.trim()} mL` : '-'}
@@ -5016,12 +5088,22 @@ export function LogbookWizardModal({
                 </label>
                 <input
                   type="number"
+                  min={0}
+                  max={MAX_UFG_ML}
+                  step={1}
                   value={ufAchieved}
-                  onChange={(e) =>
-                    updatePostHdEvaluation(postSystolicBp, postDiastolicBp, e.target.value, ktv)
-                  }
+                  onChange={(e) => {
+                    const { value, exceeded } = sanitizeUfgInput(e.target.value);
+                    setUfAchievedLimitExceeded(exceeded);
+                    updatePostHdEvaluation(postSystolicBp, postDiastolicBp, value, ktv);
+                  }}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
                 />
+                {(ufAchievedLimitExceeded || (ufAchieved.trim() !== '' && Number(ufAchieved) > MAX_UFG_ML)) && (
+                  <p className="mt-1 text-[10px] font-medium text-amber-700">
+                    Melebihi 5.000 mL, otomatis kembali ke 0 mL.
+                  </p>
+                )}
               </div>
 
               <div className="sm:col-span-3">
