@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatDateId, formatMonthLabel } from '../lib/formatters';
 import { exportQualityIndicatorsExcel } from '../lib/excelExport';
+import { fetchLogbookWizardDetailsByIds } from '../lib/db';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { useToast } from '../context/ToastContext';
 import type {
@@ -49,9 +50,96 @@ function parsePositiveMetric(raw?: string | number | null): number | null {
   if (raw === undefined || raw === null) return null;
   const normalized = String(raw).trim().replace(',', '.');
   if (!normalized) return null;
-  const num = Number(normalized);
+  let num = Number(normalized);
+  if (Number.isNaN(num)) {
+    const match = normalized.match(/^(\d+(?:\.\d+)?)\s*(?:ml(?:\/mnt|\/menit)?|l\/mnt|x)?$/i);
+    if (match) {
+      num = Number(match[1]);
+    }
+  }
   if (!Number.isFinite(num) || num <= 0) return null;
   return num;
+}
+
+function computeQualitySummary(rows: QualityRowItem[]) {
+  const totalSessions = rows.length;
+
+  let ufMeasuredCount = 0;
+  let ufPctSum = 0;
+  let totalTargetUfMl = 0;
+  let totalAchievedUfMl = 0;
+  let ufTargetMetCount = 0;
+  let ufTarget90Count = 0;
+
+  let ktvFilledCount = 0;
+  let ktvSum = 0;
+  let ktvAdekuatCount = 0;
+  let ktvOptimalCount = 0;
+  let ktvTidakAdekuatCount = 0;
+  let ktvMin: number | null = null;
+  let ktvMax: number | null = null;
+
+  let qbFilledCount = 0;
+  let qbSum = 0;
+  let qbGe200Count = 0;
+  let qbGe250Count = 0;
+  let qbMin: number | null = null;
+  let qbMax: number | null = null;
+
+  for (const row of rows) {
+    totalTargetUfMl += row.targetUf;
+    totalAchievedUfMl += row.achievedUf;
+    if (row.ufPct !== null) {
+      ufMeasuredCount += 1;
+      ufPctSum += row.ufPct;
+      if (row.achievedUf >= row.targetUf) ufTargetMetCount += 1;
+      if (row.achievedUf >= row.targetUf * 0.9) ufTarget90Count += 1;
+    }
+
+    if (row.ktv !== null) {
+      ktvFilledCount += 1;
+      ktvSum += row.ktv;
+      if (row.ktv >= 1.8) ktvAdekuatCount += 1;
+      else if (row.ktv >= 1.5) ktvOptimalCount += 1;
+      else ktvTidakAdekuatCount += 1;
+      ktvMin = ktvMin === null ? row.ktv : Math.min(ktvMin, row.ktv);
+      ktvMax = ktvMax === null ? row.ktv : Math.max(ktvMax, row.ktv);
+    }
+
+    if (row.qb !== null) {
+      qbFilledCount += 1;
+      qbSum += row.qb;
+      if (row.qb >= 200) qbGe200Count += 1;
+      if (row.qb >= 250) qbGe250Count += 1;
+      qbMin = qbMin === null ? row.qb : Math.min(qbMin, row.qb);
+      qbMax = qbMax === null ? row.qb : Math.max(qbMax, row.qb);
+    }
+  }
+
+  return {
+    totalSessions,
+    ufMeasuredCount,
+    totalTargetUfMl,
+    totalAchievedUfMl,
+    avgTargetUfMl: ufMeasuredCount > 0 ? totalTargetUfMl / ufMeasuredCount : null,
+    avgAchievedUfMl: totalSessions > 0 ? totalAchievedUfMl / totalSessions : null,
+    avgUfPct: ufMeasuredCount > 0 ? ufPctSum / ufMeasuredCount : null,
+    ufTargetMetCount,
+    ufTarget90Count,
+    ktvFilledCount,
+    avgKtv: ktvFilledCount > 0 ? ktvSum / ktvFilledCount : null,
+    ktvAdekuatCount,
+    ktvOptimalCount,
+    ktvTidakAdekuatCount,
+    ktvMin,
+    ktvMax,
+    qbFilledCount,
+    avgQb: qbFilledCount > 0 ? qbSum / qbFilledCount : null,
+    qbGe200Count,
+    qbGe250Count,
+    qbMin,
+    qbMax,
+  };
 }
 
 function formatLiters(ml: number): string {
@@ -212,86 +300,7 @@ export function QualityIndicatorsPage({
     });
   }, [qualityRows, focusFilter, searchTerm]);
 
-  const summary = useMemo(() => {
-    const totalSessions = filteredRows.length;
-
-    let ufMeasuredCount = 0;
-    let ufPctSum = 0;
-    let totalTargetUfMl = 0;
-    let totalAchievedUfMl = 0;
-    let ufTargetMetCount = 0;
-    let ufTarget90Count = 0;
-
-    let ktvFilledCount = 0;
-    let ktvSum = 0;
-    let ktvAdekuatCount = 0;
-    let ktvOptimalCount = 0;
-    let ktvTidakAdekuatCount = 0;
-    let ktvMin: number | null = null;
-    let ktvMax: number | null = null;
-
-    let qbFilledCount = 0;
-    let qbSum = 0;
-    let qbGe200Count = 0;
-    let qbGe250Count = 0;
-    let qbMin: number | null = null;
-    let qbMax: number | null = null;
-
-    for (const row of filteredRows) {
-      totalTargetUfMl += row.targetUf;
-      totalAchievedUfMl += row.achievedUf;
-      if (row.ufPct !== null) {
-        ufMeasuredCount += 1;
-        ufPctSum += row.ufPct;
-        if (row.achievedUf >= row.targetUf) ufTargetMetCount += 1;
-        if (row.achievedUf >= row.targetUf * 0.9) ufTarget90Count += 1;
-      }
-
-      if (row.ktv !== null) {
-        ktvFilledCount += 1;
-        ktvSum += row.ktv;
-        if (row.ktv >= 1.8) ktvAdekuatCount += 1;
-        else if (row.ktv >= 1.5) ktvOptimalCount += 1;
-        else ktvTidakAdekuatCount += 1;
-        ktvMin = ktvMin === null ? row.ktv : Math.min(ktvMin, row.ktv);
-        ktvMax = ktvMax === null ? row.ktv : Math.max(ktvMax, row.ktv);
-      }
-
-      if (row.qb !== null) {
-        qbFilledCount += 1;
-        qbSum += row.qb;
-        if (row.qb >= 200) qbGe200Count += 1;
-        if (row.qb >= 250) qbGe250Count += 1;
-        qbMin = qbMin === null ? row.qb : Math.min(qbMin, row.qb);
-        qbMax = qbMax === null ? row.qb : Math.max(qbMax, row.qb);
-      }
-    }
-
-    return {
-      totalSessions,
-      ufMeasuredCount,
-      totalTargetUfMl,
-      totalAchievedUfMl,
-      avgTargetUfMl: ufMeasuredCount > 0 ? totalTargetUfMl / ufMeasuredCount : null,
-      avgAchievedUfMl: totalSessions > 0 ? totalAchievedUfMl / totalSessions : null,
-      avgUfPct: ufMeasuredCount > 0 ? ufPctSum / ufMeasuredCount : null,
-      ufTargetMetCount,
-      ufTarget90Count,
-      ktvFilledCount,
-      avgKtv: ktvFilledCount > 0 ? ktvSum / ktvFilledCount : null,
-      ktvAdekuatCount,
-      ktvOptimalCount,
-      ktvTidakAdekuatCount,
-      ktvMin,
-      ktvMax,
-      qbFilledCount,
-      avgQb: qbFilledCount > 0 ? qbSum / qbFilledCount : null,
-      qbGe200Count,
-      qbGe250Count,
-      qbMin,
-      qbMax,
-    };
-  }, [filteredRows]);
+  const summary = useMemo(() => computeQualitySummary(filteredRows), [filteredRows]);
 
   const breakdownRows = useMemo(() => {
     const groupByMonth = periodMode === 'all';
@@ -463,6 +472,31 @@ export function QualityIndicatorsPage({
     }
     setExportingExcel(true);
     try {
+      const missingDetailIds = filteredRows
+        .filter((row) => row.entry.wizardDetails === undefined)
+        .map((row) => row.entry.id);
+
+      let exportRows = filteredRows;
+      if (missingDetailIds.length > 0) {
+        const fetchedDetailsMap = await fetchLogbookWizardDetailsByIds(missingDetailIds);
+        void onEnsureLogbookDetailsByIds?.(missingDetailIds);
+
+        if (fetchedDetailsMap.size > 0) {
+          exportRows = filteredRows.map((row) => {
+            if (row.entry.wizardDetails !== undefined) return row;
+            const hydratedDetails = fetchedDetailsMap.get(row.entry.id);
+            if (!hydratedDetails) return row;
+            return {
+              ...row,
+              entry: { ...row.entry, wizardDetails: hydratedDetails },
+              ktv: parsePositiveMetric(hydratedDetails.section6?.ktv),
+              qb: parsePositiveMetric(hydratedDetails.section3?.bfr),
+            };
+          });
+        }
+      }
+
+      const exportSummary = computeQualitySummary(exportRows);
       const shiftLabel = shiftFilter === 'ALL' ? 'Semua Shift' : `Shift ${shiftFilter}`;
       const statusLabel =
         statusFilter === 'Approved'
@@ -476,8 +510,8 @@ export function QualityIndicatorsPage({
         periodLabel,
         shiftLabel,
         statusLabel,
-        rows: filteredRows,
-        summary,
+        rows: exportRows,
+        summary: exportSummary,
       });
       showToast('Laporan Indikator Mutu (.xlsx) berhasil diekspor.', 'success');
     } catch (err) {

@@ -428,7 +428,7 @@ export interface PatientServicesExcelInput {
 export async function exportPatientServicesExcel(input: PatientServicesExcelInput): Promise<void> {
   const wb = new ExcelJS.Workbook();
 
-  // ---- Sheet 1: Tabel Logbook Detail Pasien (21 kolom) ----
+  // ---- Sheet 1: Tabel Logbook Detail Pasien (22 kolom) ----
   const ws = wb.addWorksheet(sanitizeSheetName('Logbook Pelayanan Pasien'), {
     views: [{ state: 'frozen', xSplit: 2, ySplit: 5 }],
     pageSetup: { paperSize: 8 as ExcelJS.PaperSize, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
@@ -451,18 +451,19 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
     9,  // 14: KT/V
     11, // 15: CAPAIAN UF
     13, // 16: TD PRE
-    13, // 17: TD POST
-    20, // 18: TRANSFUSI
-    18, // 19: EPO
-    22, // 20: PERAWAT PELAKSANA
-    17, // 21: STATUS VERIFIKASI
+    18, // 17: TD INTRA HD
+    13, // 18: TD POST
+    20, // 19: TRANSFUSI
+    18, // 20: EPO
+    22, // 21: PERAWAT PELAKSANA
+    17, // 22: STATUS VERIFIKASI
   ];
   colWidths.forEach((w, idx) => {
     ws.getColumn(idx + 1).width = w;
   });
 
   // Banner Rows 1-2
-  ws.mergeCells('A1:U1');
+  ws.mergeCells('A1:V1');
   const b1 = ws.getCell('A1');
   b1.value = 'LOGBOOK DETAIL PELAYANAN ASUHAN KEPERAWATAN & MEDIS PASIEN HEMODIALISIS';
   b1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
@@ -470,7 +471,7 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
   b1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
   ws.getRow(1).height = 25;
 
-  ws.mergeCells('A2:U2');
+  ws.mergeCells('A2:V2');
   const b2 = ws.getCell('A2');
   b2.value = `Shift: ${input.meta.shiftLabel}  |  Hari/Tanggal: ${input.meta.dateLabel}  |  PJ Shift: ${input.meta.pjShift}  |  DPJP: ${input.meta.dpjpLabel}  |  Ka. Ruang: ${input.meta.kaRuang}  |  Total Logbook: ${input.rows.length} pasien (${input.meta.nurseCount} perawat)`;
   b2.font = { name: 'Calibri', size: 10, color: { argb: 'FFE0F2FE' } };
@@ -496,10 +497,10 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
     { label: 'PENGATURAN TEKNIS & PRE-HD', startCol: 5, endCol: 6 },
     { label: 'PARAMETER BERAT BADAN & ALIRAN', startCol: 7, endCol: 12 },
     { label: 'MONITORING ULTRAFILTRASI & ADEKUASI', startCol: 13, endCol: 15 },
-    { label: 'TANDA VITAL (HEMODINAMIK)', startCol: 16, endCol: 17 },
-    { label: 'TRANSFUSI & EPO', startCol: 18, endCol: 19 },
-    { label: 'PERAWAT PELAKSANA', startCol: 20, endCol: 20, rowSpan2: true },
-    { label: 'STATUS VERIFIKASI', startCol: 21, endCol: 21, rowSpan2: true },
+    { label: 'TANDA VITAL (HEMODINAMIK)', startCol: 16, endCol: 18 },
+    { label: 'TRANSFUSI & EPO', startCol: 19, endCol: 20 },
+    { label: 'PERAWAT PELAKSANA', startCol: 21, endCol: 21, rowSpan2: true },
+    { label: 'STATUS VERIFIKASI', startCol: 22, endCol: 22, rowSpan2: true },
   ];
 
   for (const g of groupDefinitions) {
@@ -537,9 +538,10 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
     { col: 14, label: 'KT/V' },
     { col: 15, label: 'CAPAIAN UF (ML)' },
     { col: 16, label: 'TD PRE (MMHG)' },
-    { col: 17, label: 'TD POST (MMHG)' },
-    { col: 18, label: 'TRANSFUSI' },
-    { col: 19, label: 'EPO' },
+    { col: 17, label: 'TD INTRA HD (MMHG)' },
+    { col: 18, label: 'TD POST (MMHG)' },
+    { col: 19, label: 'TRANSFUSI' },
+    { col: 20, label: 'EPO' },
   ];
 
   for (const sh of subHeaders) {
@@ -600,6 +602,7 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
       row.ktvDisplay,
       Number(s.ufAchieved) || 0,
       s.preBp || '-',
+      row.intraBpLines.length > 0 ? row.intraBpLines.join('\n') : '-',
       s.postBp || '-',
       transfusiText,
       epoText,
@@ -619,15 +622,15 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
 
       if (colNum === 1 || colNum === 3 || colNum === 15) bold = true;
       if (colNum === 4 && isIsolasi) bold = true;
-      if (colNum === 18 && row.transfusionGiven === true) {
+      if (colNum === 19 && row.transfusionGiven === true) {
         bg = 'FFFFF1F2';
         fg = 'FFBE123C';
         bold = true;
-      } else if (colNum === 19 && row.epoGiven === true) {
+      } else if (colNum === 20 && row.epoGiven === true) {
         bg = 'FFF0FDFA';
         fg = 'FF0F766E';
         bold = true;
-      } else if (colNum === 21) {
+      } else if (colNum === 22) {
         bg = statusColors.bg;
         fg = statusColors.fg;
         bold = true;
@@ -638,7 +641,7 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
       cell.alignment = {
         vertical: 'middle',
         horizontal:
-          colNum === 2 || colNum === 5 || colNum === 12 || colNum === 20 ? 'left' : 'center',
+          colNum === 2 || colNum === 5 || colNum === 12 || colNum === 21 ? 'left' : 'center',
         wrapText: true,
       };
 
@@ -680,13 +683,14 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
       { col: 15, val: Math.round(st.totalAchievedUf), fmt: '#,##0' },
       { col: 16, val: '-' },
       { col: 17, val: '-' },
-      { col: 18, val: st.transfusionCount > 0 ? `${st.transfusionCount} Ya` : '-' },
-      { col: 19, val: st.epoCount > 0 ? `${st.epoCount} Ya` : '-' },
-      { col: 20, val: '-' },
+      { col: 18, val: '-' },
+      { col: 19, val: st.transfusionCount > 0 ? `${st.transfusionCount} Ya` : '-' },
+      { col: 20, val: st.epoCount > 0 ? `${st.epoCount} Ya` : '-' },
       { col: 21, val: '-' },
+      { col: 22, val: '-' },
     ];
 
-    for (let c = 1; c <= 21; c++) {
+    for (let c = 1; c <= 22; c++) {
       const cell = fRow.getCell(c);
       cell.fill = solidFill('FFF1F5F9');
       cell.border = makeBorder('FF94A3B8');
@@ -2096,142 +2100,206 @@ export async function exportQualityIndicatorsExcel(
   input: QualityIndicatorsExcelInput
 ): Promise<void> {
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet(sanitizeSheetName('Indikator Mutu HD'), {
-    views: [{ state: 'frozen', ySplit: 7 }],
-    pageSetup: {
-      paperSize: 9,
-      orientation: 'landscape',
-      fitToPage: true,
-      fitToWidth: 1,
-      fitToHeight: 0,
-    },
-  });
-
-  const colWidths = [6, 15, 11, 13, 25, 13, 14, 14, 12, 11, 13, 22, 18];
-  colWidths.forEach((w, idx) => {
-    ws.getColumn(idx + 1).width = w;
-  });
-
-  ws.mergeCells('A1:M1');
-  const t1 = ws.getCell('A1');
-  t1.value =
-    'LAPORAN INDIKATOR MUTU HEMODIALISIS (UFG, KT/V, QB) — RS HAPPY LAND MEDICAL CENTRE';
-  t1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
-  t1.fill = solidFill('FF0E3A53');
-  t1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-  ws.getRow(1).height = 26;
-
-  ws.mergeCells('A2:M2');
-  const t2 = ws.getCell('A2');
-  t2.value = `Periode: ${input.periodLabel}  |  Shift: ${input.shiftLabel}  |  Status Logbook: ${input.statusLabel}  |  Total Tindakan: ${input.rows.length} Sesi`;
-  t2.font = { name: 'Calibri', size: 10, color: { argb: 'FFE0F2FE' } };
-  t2.fill = solidFill('FF1B4F6E');
-  t2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
-  ws.getRow(2).height = 20;
-
-  ws.getRow(3).height = 8;
-
   const s = input.summary;
+  const metaSubtitle = `Periode: ${input.periodLabel}  |  Shift: ${input.shiftLabel}  |  Status Logbook: ${input.statusLabel}  |  Total Tindakan: ${input.rows.length} Sesi`;
+
+  const setupSheetHeader = (
+    ws: ExcelJS.Worksheet,
+    lastColLetter: string,
+    title: string,
+    colWidths: number[]
+  ) => {
+    colWidths.forEach((w, idx) => {
+      ws.getColumn(idx + 1).width = w;
+    });
+
+    ws.mergeCells(`A1:${lastColLetter}1`);
+    const t1 = ws.getCell('A1');
+    t1.value = title;
+    t1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    t1.fill = solidFill('FF0E3A53');
+    t1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(1).height = 26;
+
+    ws.mergeCells(`A2:${lastColLetter}2`);
+    const t2 = ws.getCell('A2');
+    t2.value = metaSubtitle;
+    t2.font = { name: 'Calibri', size: 10, color: { argb: 'FFE0F2FE' } };
+    t2.fill = solidFill('FF1B4F6E');
+    t2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(2).height = 20;
+
+    ws.getRow(3).height = 8;
+    ws.getRow(4).height = 18;
+    ws.getRow(5).height = 28;
+    ws.getRow(6).height = 8;
+  };
+
+  const renderKpiBlocks = (
+    ws: ExcelJS.Worksheet,
+    blocks: Array<{
+      rangeCols: readonly [string, string];
+      bg: string;
+      border: string;
+      accent: string;
+      title: string;
+      val: string;
+      sub: string;
+    }>
+  ) => {
+    for (const kpi of blocks) {
+      ws.mergeCells(`${kpi.rangeCols[0]}4:${kpi.rangeCols[1]}4`);
+      ws.mergeCells(`${kpi.rangeCols[0]}5:${kpi.rangeCols[1]}5`);
+      const topCell = ws.getCell(`${kpi.rangeCols[0]}4`);
+      topCell.value = kpi.title;
+      topCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF475569' } };
+      topCell.fill = solidFill(kpi.bg);
+      topCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      topCell.border = {
+        top: { style: 'thin', color: { argb: kpi.border } },
+        left: { style: 'thin', color: { argb: kpi.border } },
+        right: { style: 'thin', color: { argb: kpi.border } },
+      };
+
+      const valCell = ws.getCell(`${kpi.rangeCols[0]}5`);
+      valCell.value = `${kpi.val}\n${kpi.sub}`;
+      valCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: kpi.accent } };
+      valCell.fill = solidFill(kpi.bg);
+      valCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      valCell.border = {
+        bottom: { style: 'thin', color: { argb: kpi.border } },
+        left: { style: 'thin', color: { argb: kpi.border } },
+        right: { style: 'thin', color: { argb: kpi.border } },
+      };
+    }
+  };
+
+  const renderTableHeaders = (
+    ws: ExcelJS.Worksheet,
+    headers: string[],
+    leftAlignCols: number[]
+  ) => {
+    const hdrRow = ws.getRow(7);
+    hdrRow.height = 28;
+    headers.forEach((h, idx) => {
+      const c = hdrRow.getCell(idx + 1);
+      c.value = h;
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = solidFill('FF1B4F6E');
+      c.border = makeBorder('FF2D6687');
+      c.alignment = {
+        vertical: 'middle',
+        horizontal: leftAlignCols.includes(idx) ? 'left' : 'center',
+        wrapText: true,
+      };
+    });
+  };
+
+  const pageSetup: Partial<ExcelJS.PageSetup> = {
+    paperSize: 9,
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+  };
+
+  /* ------------------------------------------------------------------------ */
+  /* SHEET 1: Capaian UFG (Ultrafiltration Goal)                              */
+  /* ------------------------------------------------------------------------ */
+  const wsUfg = wb.addWorksheet(sanitizeSheetName('Capaian UFG (Ultrafiltration)'), {
+    views: [{ state: 'frozen', ySplit: 7 }],
+    pageSetup,
+  });
+  const ufgColWidths = [6, 15, 11, 13, 26, 13, 16, 17, 14, 18, 22, 18];
+  setupSheetHeader(
+    wsUfg,
+    'L',
+    'CAPAIAN UFG (ULTRAFILTRATION GOAL) — RS HAPPY LAND MEDICAL CENTRE',
+    ufgColWidths
+  );
+
   const avgUfMlLabel =
     s.avgAchievedUfMl !== null ? `${Math.round(s.avgAchievedUfMl).toLocaleString('id-ID')} mL` : '-';
-  const kpiBlocks = [
+  const avgTargetUfMlLabel =
+    s.avgTargetUfMl !== null ? `${Math.round(s.avgTargetUfMl).toLocaleString('id-ID')} mL` : '-';
+  const avgUfPctLabel = s.avgUfPct !== null ? `${s.avgUfPct.toFixed(1)}%` : '-';
+
+  renderKpiBlocks(wsUfg, [
     {
-      rangeCols: ['A', 'D'] as const,
+      rangeCols: ['A', 'C'],
       bg: 'FFF0F9FF',
       border: 'FFBAE6FD',
       accent: 'FF0B5A8E',
-      title: 'CAPAIAN UFG (ULTRAFILTRATION GOAL)',
-      val:
-        s.avgUfPct !== null
-          ? `Rata-rata ${avgUfMlLabel} (${s.avgUfPct.toFixed(1)}%)`
-          : `Rata-rata ${avgUfMlLabel}`,
-      sub: `Capai 100%: ${s.ufTargetMetCount}/${s.ufMeasuredCount} sesi  ·  >=90%: ${s.ufTarget90Count} sesi`,
+      title: 'RATA-RATA UFG TERCAPAI',
+      val: avgUfMlLabel,
+      sub: `Total Tercapai: ${s.totalAchievedUfMl.toLocaleString('id-ID')} mL`,
     },
     {
-      rangeCols: ['E', 'I'] as const,
+      rangeCols: ['D', 'F'],
+      bg: 'FFF8FAFC',
+      border: 'FFCBD5E1',
+      accent: 'FF0F172A',
+      title: 'RATA-RATA TARGET UFG',
+      val: avgTargetUfMlLabel,
+      sub: `Total Target: ${s.totalTargetUfMl.toLocaleString('id-ID')} mL`,
+    },
+    {
+      rangeCols: ['G', 'I'],
+      bg: 'FFF0F9FF',
+      border: 'FFBAE6FD',
+      accent: 'FF0B5A8E',
+      title: 'RATA-RATA % CAPAIAN UFG',
+      val: avgUfPctLabel,
+      sub: `Dari ${s.ufMeasuredCount} sesi dengan target UFG`,
+    },
+    {
+      rangeCols: ['J', 'L'],
       bg: 'FFECFDF5',
       border: 'FFA7F3D0',
       accent: 'FF047857',
-      title: 'ADEKUASI DIALISIS (KT/V)',
-      val: s.avgKtv !== null ? `Rata-rata ${s.avgKtv.toFixed(2)}` : '-',
-      sub: `Adekuat >=1.8: ${s.ktvAdekuatCount}  ·  Optimal 1.5-1.79: ${s.ktvOptimalCount}  ·  Tidak Adekuat <1.5: ${s.ktvTidakAdekuatCount}`,
+      title: 'SESI CAPAI TARGET UFG',
+      val: `>= 100%: ${s.ufTargetMetCount} / ${s.ufMeasuredCount} sesi`,
+      sub: `>= 90%: ${s.ufTarget90Count} sesi`,
     },
-    {
-      rangeCols: ['J', 'M'] as const,
-      bg: 'FFFFFBEB',
-      border: 'FFFDE68A',
-      accent: 'FFB45309',
-      title: 'BLOOD FLOW RATE (QB)',
-      val: s.avgQb !== null ? `Rata-rata ${Math.round(s.avgQb)} mL/mnt` : '-',
-      sub: `>=200 mL/mnt: ${s.qbGe200Count}/${s.qbFilledCount}  ·  >=250: ${s.qbGe250Count} sesi`,
-    },
-  ];
+  ]);
 
-  ws.getRow(4).height = 18;
-  ws.getRow(5).height = 28;
-  for (const kpi of kpiBlocks) {
-    ws.mergeCells(`${kpi.rangeCols[0]}4:${kpi.rangeCols[1]}4`);
-    ws.mergeCells(`${kpi.rangeCols[0]}5:${kpi.rangeCols[1]}5`);
-    const topCell = ws.getCell(`${kpi.rangeCols[0]}4`);
-    topCell.value = kpi.title;
-    topCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF475569' } };
-    topCell.fill = solidFill(kpi.bg);
-    topCell.alignment = { vertical: 'middle', horizontal: 'center' };
-    topCell.border = {
-      top: { style: 'thin', color: { argb: kpi.border } },
-      left: { style: 'thin', color: { argb: kpi.border } },
-      right: { style: 'thin', color: { argb: kpi.border } },
-    };
-
-    const valCell = ws.getCell(`${kpi.rangeCols[0]}5`);
-    valCell.value = `${kpi.val}\n${kpi.sub}`;
-    valCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: kpi.accent } };
-    valCell.fill = solidFill(kpi.bg);
-    valCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    valCell.border = {
-      bottom: { style: 'thin', color: { argb: kpi.border } },
-      left: { style: 'thin', color: { argb: kpi.border } },
-      right: { style: 'thin', color: { argb: kpi.border } },
-    };
-  }
-
-  ws.getRow(6).height = 8;
-
-  const headers = [
-    'NO',
-    'TANGGAL',
-    'SHIFT',
-    'BED / MESIN',
-    'NAMA PASIEN',
-    'NO. RM',
-    'TARGET UFG (ML)',
-    'UFG TERCAPAI (ML)',
-    '% UFG',
-    'KT/V',
-    'QB (ML/MNT)',
-    'PERAWAT PELAKSANA',
-    'STATUS LOGBOOK',
-  ];
-  const hdrRow = ws.getRow(7);
-  hdrRow.height = 28;
-  headers.forEach((h, idx) => {
-    const c = hdrRow.getCell(idx + 1);
-    c.value = h;
-    c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
-    c.fill = solidFill('FF1B4F6E');
-    c.border = makeBorder('FF2D6687');
-    c.alignment = {
-      vertical: 'middle',
-      horizontal: idx === 4 || idx === 11 ? 'left' : 'center',
-      wrapText: true,
-    };
-  });
+  renderTableHeaders(
+    wsUfg,
+    [
+      'NO',
+      'TANGGAL',
+      'SHIFT',
+      'BED / MESIN',
+      'NAMA PASIEN',
+      'NO. RM',
+      'TARGET UFG (ML)',
+      'UFG TERCAPAI (ML)',
+      '% CAPAIAN UFG',
+      'EVALUASI CAPAIAN',
+      'PERAWAT PELAKSANA',
+      'STATUS LOGBOOK',
+    ],
+    [4, 10]
+  );
 
   input.rows.forEach((row, idx) => {
-    const r = ws.getRow(8 + idx);
+    const r = wsUfg.getRow(8 + idx);
     const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
     const statusLabel = formatVerificationStatusLabel(row.entry.verificationStatus);
     const statusStyle = getStatusColors(row.entry.verificationStatus);
+
+    const evalLabel =
+      row.ufPct === null
+        ? 'Belum Diisi'
+        : row.achievedUf >= row.targetUf
+        ? 'UFG Tercapai'
+        : 'Tidak Tercapai';
+    const evalStyle =
+      row.ufPct === null
+        ? { bg: zebraBg, fg: 'FF64748B' }
+        : row.achievedUf >= row.targetUf
+        ? { bg: 'FFECFDF5', fg: 'FF047857' }
+        : { bg: 'FFFFFBEB', fg: 'FFB45309' };
 
     const vals: Array<string | number> = [
       idx + 1,
@@ -2243,8 +2311,7 @@ export async function exportQualityIndicatorsExcel(
       row.targetUf,
       row.achievedUf,
       row.ufPct !== null ? `${row.ufPct.toFixed(1)}%` : '-',
-      row.ktv !== null ? Number(row.ktv.toFixed(2)) : '-',
-      row.qb !== null ? Math.round(row.qb) : '-',
+      evalLabel,
       row.entry.nurseName,
       statusLabel,
     ];
@@ -2253,29 +2320,317 @@ export async function exportQualityIndicatorsExcel(
       const cell = r.getCell(cIdx + 1);
       cell.value = v;
       cell.border = makeBorder('FFE2E8F0');
-      cell.fill = solidFill(cIdx === 12 ? statusStyle.bg : zebraBg);
+      cell.fill = solidFill(
+        cIdx === 11 ? statusStyle.bg : cIdx === 9 ? evalStyle.bg : zebraBg
+      );
       cell.alignment = {
         vertical: 'middle',
-        horizontal: cIdx === 4 || cIdx === 11 ? 'left' : 'center',
+        horizontal: cIdx === 4 || cIdx === 10 ? 'left' : cIdx === 6 || cIdx === 7 ? 'right' : 'center',
         wrapText: true,
       };
-      if (cIdx === 12) {
+      if (cIdx === 11) {
         cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: statusStyle.fg } };
-      } else if (cIdx === 0 || cIdx === 3 || cIdx === 4 || cIdx === 8 || cIdx === 9 || cIdx === 10) {
+      } else if (cIdx === 9) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: evalStyle.fg } };
+      } else if (cIdx === 0 || cIdx === 3 || cIdx === 4 || cIdx === 8) {
         cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
       } else {
         cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
       }
       if (typeof v === 'number') {
-        if (cIdx === 9) cell.numFmt = '0.00';
+        cell.numFmt = '#,##0';
+      }
+    });
+    r.height = 23;
+  });
+  wsUfg.autoFilter = { from: 'A7', to: 'L7' };
+
+  /* ------------------------------------------------------------------------ */
+  /* SHEET 2: Adekuasi Dialisis (KT/V)                                        */
+  /* ------------------------------------------------------------------------ */
+  const wsKtv = wb.addWorksheet(sanitizeSheetName('Adekuasi Dialisis (KT-V)'), {
+    views: [{ state: 'frozen', ySplit: 7 }],
+    pageSetup,
+  });
+  const ktvColWidths = [6, 15, 11, 13, 26, 13, 14, 24, 22, 18];
+  setupSheetHeader(
+    wsKtv,
+    'J',
+    'ADEKUASI DIALISIS (KT/V) — RS HAPPY LAND MEDICAL CENTRE',
+    ktvColWidths
+  );
+
+  const ktvUnfilledCount = Math.max(0, s.totalSessions - s.ktvFilledCount);
+  const pctKtvFilled = (n: number) =>
+    s.ktvFilledCount > 0 ? `${((n / s.ktvFilledCount) * 100).toFixed(1)}% dari terisi` : '-';
+
+  renderKpiBlocks(wsKtv, [
+    {
+      rangeCols: ['A', 'C'],
+      bg: 'FFECFDF5',
+      border: 'FFA7F3D0',
+      accent: 'FF047857',
+      title: 'RATA-RATA KT/V',
+      val: s.avgKtv !== null ? s.avgKtv.toFixed(2) : '-',
+      sub: `Data Terisi: ${s.ktvFilledCount} / ${s.totalSessions} sesi`,
+    },
+    {
+      rangeCols: ['D', 'E'],
+      bg: 'FFECFDF5',
+      border: 'FFA7F3D0',
+      accent: 'FF047857',
+      title: 'ADEKUAT (>= 1.8)',
+      val: `${s.ktvAdekuatCount} sesi`,
+      sub: pctKtvFilled(s.ktvAdekuatCount),
+    },
+    {
+      rangeCols: ['F', 'G'],
+      bg: 'FFF0F9FF',
+      border: 'FFBAE6FD',
+      accent: 'FF0B5A8E',
+      title: 'OPTIMAL (1.5 - 1.79)',
+      val: `${s.ktvOptimalCount} sesi`,
+      sub: pctKtvFilled(s.ktvOptimalCount),
+    },
+    {
+      rangeCols: ['H', 'J'],
+      bg: 'FFFFF1F2',
+      border: 'FFFECDD3',
+      accent: 'FFBE123C',
+      title: 'TIDAK ADEKUAT (< 1.5) & BELUM DIISI',
+      val: `Tidak Adekuat: ${s.ktvTidakAdekuatCount} sesi`,
+      sub: `Belum Diisi: ${ktvUnfilledCount} sesi`,
+    },
+  ]);
+
+  renderTableHeaders(
+    wsKtv,
+    [
+      'NO',
+      'TANGGAL',
+      'SHIFT',
+      'BED / MESIN',
+      'NAMA PASIEN',
+      'NO. RM',
+      'NILAI KT/V',
+      'KATEGORI ADEKUASI',
+      'PERAWAT PELAKSANA',
+      'STATUS LOGBOOK',
+    ],
+    [4, 8]
+  );
+
+  input.rows.forEach((row, idx) => {
+    const r = wsKtv.getRow(8 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const statusLabel = formatVerificationStatusLabel(row.entry.verificationStatus);
+    const statusStyle = getStatusColors(row.entry.verificationStatus);
+
+    const ktvCategory =
+      row.ktv === null
+        ? 'Belum Diisi'
+        : row.ktv >= 1.8
+        ? 'Adekuat (>= 1.8)'
+        : row.ktv >= 1.5
+        ? 'Optimal (1.5 - 1.79)'
+        : 'Tidak Adekuat (< 1.5)';
+    const ktvStyle =
+      row.ktv === null
+        ? { bg: zebraBg, fg: 'FF64748B' }
+        : row.ktv >= 1.8
+        ? { bg: 'FFECFDF5', fg: 'FF047857' }
+        : row.ktv >= 1.5
+        ? { bg: 'FFF0F9FF', fg: 'FF0B5A8E' }
+        : { bg: 'FFFFF1F2', fg: 'FFBE123C' };
+
+    const vals: Array<string | number> = [
+      idx + 1,
+      formatDateId(row.entry.date),
+      `Shift ${row.entry.shift}`,
+      row.bedMachine,
+      row.entry.patientName,
+      row.entry.patientRm || '-',
+      row.ktv !== null ? Number(row.ktv.toFixed(2)) : '-',
+      ktvCategory,
+      row.entry.nurseName,
+      statusLabel,
+    ];
+
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(
+        cIdx === 9 ? statusStyle.bg : cIdx === 7 ? ktvStyle.bg : zebraBg
+      );
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: cIdx === 4 || cIdx === 8 ? 'left' : 'center',
+        wrapText: true,
+      };
+      if (cIdx === 9) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: statusStyle.fg } };
+      } else if (cIdx === 7) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: ktvStyle.fg } };
+      } else if (cIdx === 6) {
+        cell.font = {
+          name: 'Calibri',
+          size: 10,
+          bold: true,
+          color: { argb: row.ktv === null ? 'FF64748B' : ktvStyle.fg },
+        };
+      } else if (cIdx === 0 || cIdx === 3 || cIdx === 4) {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      } else {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      if (typeof v === 'number') {
+        if (cIdx === 6) cell.numFmt = '0.00';
         else cell.numFmt = '#,##0';
       }
     });
-
     r.height = 23;
   });
+  wsKtv.autoFilter = { from: 'A7', to: 'J7' };
 
-  ws.autoFilter = { from: 'A7', to: 'M7' };
+  /* ------------------------------------------------------------------------ */
+  /* SHEET 3: Quick of Blood (QB / BFR)                                       */
+  /* ------------------------------------------------------------------------ */
+  const wsQb = wb.addWorksheet(sanitizeSheetName('Quick of Blood (QB - BFR)'), {
+    views: [{ state: 'frozen', ySplit: 7 }],
+    pageSetup,
+  });
+  const qbColWidths = [6, 15, 11, 13, 26, 13, 15, 22, 22, 18];
+  setupSheetHeader(
+    wsQb,
+    'J',
+    'QUICK OF BLOOD (QB / BFR) — RS HAPPY LAND MEDICAL CENTRE',
+    qbColWidths
+  );
+
+  const qbBelow200Count = Math.max(0, s.qbFilledCount - s.qbGe200Count);
+  const qbUnfilledCount = Math.max(0, s.totalSessions - s.qbFilledCount);
+
+  renderKpiBlocks(wsQb, [
+    {
+      rangeCols: ['A', 'C'],
+      bg: 'FFFFFBEB',
+      border: 'FFFDE68A',
+      accent: 'FFB45309',
+      title: 'RATA-RATA QB (BFR)',
+      val: s.avgQb !== null ? `${Math.round(s.avgQb)} mL/mnt` : '-',
+      sub: `Rentang: ${s.qbMin !== null ? Math.round(s.qbMin) : '-'} - ${s.qbMax !== null ? Math.round(s.qbMax) : '-'} mL/mnt`,
+    },
+    {
+      rangeCols: ['D', 'E'],
+      bg: 'FFECFDF5',
+      border: 'FFA7F3D0',
+      accent: 'FF047857',
+      title: 'MEMENUHI (>= 200 ML/MNT)',
+      val: `${s.qbGe200Count} / ${s.qbFilledCount} sesi`,
+      sub: `Optimal (>= 250): ${s.qbGe250Count} sesi`,
+    },
+    {
+      rangeCols: ['F', 'G'],
+      bg: 'FFFFFBEB',
+      border: 'FFFDE68A',
+      accent: 'FFB45309',
+      title: 'DI BAWAH 200 ML/MNT',
+      val: `${qbBelow200Count} sesi`,
+      sub: 'Perlu evaluasi akses/aliran',
+    },
+    {
+      rangeCols: ['H', 'J'],
+      bg: 'FFF8FAFC',
+      border: 'FFCBD5E1',
+      accent: 'FF0F172A',
+      title: 'KELENGKAPAN DATA QB',
+      val: `${s.qbFilledCount} / ${s.totalSessions} sesi`,
+      sub: `Belum Diisi: ${qbUnfilledCount} sesi`,
+    },
+  ]);
+
+  renderTableHeaders(
+    wsQb,
+    [
+      'NO',
+      'TANGGAL',
+      'SHIFT',
+      'BED / MESIN',
+      'NAMA PASIEN',
+      'NO. RM',
+      'QB (ML/MNT)',
+      'EVALUASI TARGET QB',
+      'PERAWAT PELAKSANA',
+      'STATUS LOGBOOK',
+    ],
+    [4, 8]
+  );
+
+  input.rows.forEach((row, idx) => {
+    const r = wsQb.getRow(8 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const statusLabel = formatVerificationStatusLabel(row.entry.verificationStatus);
+    const statusStyle = getStatusColors(row.entry.verificationStatus);
+
+    const qbEvalLabel =
+      row.qb === null
+        ? 'Belum Diisi'
+        : row.qb >= 250
+        ? 'Optimal (>= 250)'
+        : row.qb >= 200
+        ? 'Memenuhi (>= 200)'
+        : 'Di Bawah 200';
+    const qbStyle =
+      row.qb === null
+        ? { bg: zebraBg, fg: 'FF64748B' }
+        : row.qb >= 250
+        ? { bg: 'FFECFDF5', fg: 'FF047857' }
+        : row.qb >= 200
+        ? { bg: 'FFF0F9FF', fg: 'FF0B5A8E' }
+        : { bg: 'FFFFFBEB', fg: 'FFB45309' };
+
+    const vals: Array<string | number> = [
+      idx + 1,
+      formatDateId(row.entry.date),
+      `Shift ${row.entry.shift}`,
+      row.bedMachine,
+      row.entry.patientName,
+      row.entry.patientRm || '-',
+      row.qb !== null ? Math.round(row.qb) : '-',
+      qbEvalLabel,
+      row.entry.nurseName,
+      statusLabel,
+    ];
+
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(
+        cIdx === 9 ? statusStyle.bg : cIdx === 7 ? qbStyle.bg : zebraBg
+      );
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: cIdx === 4 || cIdx === 8 ? 'left' : 'center',
+        wrapText: true,
+      };
+      if (cIdx === 9) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: statusStyle.fg } };
+      } else if (cIdx === 7) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: qbStyle.fg } };
+      } else if (cIdx === 0 || cIdx === 3 || cIdx === 4 || cIdx === 6) {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      } else {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      if (typeof v === 'number') {
+        cell.numFmt = '#,##0';
+      }
+    });
+    r.height = 23;
+  });
+  wsQb.autoFilter = { from: 'A7', to: 'J7' };
 
   await downloadWorkbook(wb, input.filename);
 }

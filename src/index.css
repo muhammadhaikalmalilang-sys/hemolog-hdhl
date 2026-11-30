@@ -121,6 +121,7 @@
     margin-top: 2px !important;
   }
   .f4-patient-landscape table {
+    display: table !important;
     width: 100% !important;
     table-layout: auto !important;
     break-inside: auto !important;
@@ -191,6 +192,7 @@
   margin-top: 2px !important;
 }
 .f4-measuring.f4-patient-landscape table {
+  display: table !important;
   width: 100% !important;
   table-layout: auto !important;
 }

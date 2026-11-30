@@ -871,22 +871,37 @@ export async function fetchLogbookWizardDetailsByIds(
   if (uniqueIds.length === 0) return result;
 
   const sb = requireSupabase();
-  const chunkSize = 100;
-  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
-    const chunk = uniqueIds.slice(i, i + chunkSize);
+
+  const fetchChunkWithFallback = async (chunk: string[]): Promise<void> => {
+    if (chunk.length === 0) return;
     const { data, error } = await sb
       .from('logbook')
       .select('id,wizard_details')
       .in('id', chunk);
+
     if (error) {
-      throw error;
+      if (chunk.length > 1) {
+        const mid = Math.ceil(chunk.length / 2);
+        await fetchChunkWithFallback(chunk.slice(0, mid));
+        await fetchChunkWithFallback(chunk.slice(mid));
+        return;
+      }
+      console.warn(`Gagal memuat wizard_details untuk logbook ${chunk[0]}:`, error);
+      return;
     }
+
     const rows = (data as DbRow[] | null) ?? [];
     for (const row of rows) {
       if (typeof row.id === 'string') {
         result.set(row.id, (row.wizard_details as LogbookWizardDetails | null) ?? undefined);
       }
     }
+  };
+
+  const chunkSize = 25;
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    await fetchChunkWithFallback(chunk);
   }
   return result;
 }

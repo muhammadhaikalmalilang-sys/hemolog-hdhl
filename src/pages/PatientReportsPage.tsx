@@ -1,5 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Eye, FileDown, FileSpreadsheet, Plus, Printer, Search, Smartphone, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileDown,
+  FileEdit,
+  FileSpreadsheet,
+  Plus,
+  Printer,
+  Search,
+  Smartphone,
+  X,
+} from 'lucide-react';
 import { handleDbError, OperationType } from '../lib/supabase';
 import { generateRecordId, insertRow, toReportRow } from '../lib/db';
 import {
@@ -21,7 +34,6 @@ import {
 } from '../lib/patientReportPdf';
 import { exportPatientServicesExcel, exportPatientSoapExcel } from '../lib/excelExport';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
-import { VerificationBadge } from '../components/ui/StatusBadge';
 import type {
   DoctorScheduleEntry,
   LogbookEntry,
@@ -559,6 +571,27 @@ export function PatientReportsPage({
       const epoDisplay =
         epoGiven === null ? '-' : epoGiven ? (epoNote ? `Ya (${epoNote})` : 'Ya') : 'Tidak';
 
+      const intraBpLines: string[] = [];
+      if (sec4?.intraObservations && sec4.intraObservations.length > 0) {
+        for (const obs of sec4.intraObservations) {
+          const sys = obs.systolic?.trim() || '';
+          const dia = obs.diastolic?.trim() || '';
+          const bp = sys && dia ? `${sys}/${dia}` : sys || dia;
+          if (!bp) continue;
+          const timeStr = obs.time?.trim() || '';
+          intraBpLines.push(timeStr ? `${timeStr}: ${bp}` : bp);
+        }
+      }
+      if (intraBpLines.length === 0) {
+        const sys = sec4?.intraSystolicBp?.trim() || '';
+        const dia = sec4?.intraDiastolicBp?.trim() || '';
+        const bp = sys && dia ? `${sys}/${dia}` : sys || dia;
+        if (bp) {
+          const timeStr = sec4?.intraObsTime?.trim() || '';
+          intraBpLines.push(timeStr ? `${timeStr}: ${bp}` : bp);
+        }
+      }
+
       return {
         entry: s,
         statusRawat,
@@ -573,6 +606,7 @@ export function PatientReportsPage({
         qdVal: qdVal && !Number.isNaN(qdVal) ? qdVal : null,
         heparinDisplay,
         ktvDisplay: sec6?.ktv?.trim() || '-',
+        intraBpLines,
         hasComplication,
         complicationLines,
         compTimeLines,
@@ -1312,136 +1346,238 @@ export function PatientReportsPage({
               Belum ada logbook yang diinput perawat untuk tanggal dan shift yang dipilih.
             </div>
           ) : (
-            <div className="f4-scroll-wrap max-h-[70vh] overflow-auto">
-              <table className="w-full table-auto border-collapse text-[11px] text-slate-800">
+            <div className="f4-scroll-wrap max-h-[72vh] overflow-y-auto overflow-x-hidden">
+              {/* Mobile Responsive Card View (< 768px) — Zero Horizontal Scroll */}
+              <div className="no-print md:hidden divide-y divide-slate-200">
+                {tableRows.map((row, rowIdx) => {
+                  const s = row.entry;
+                  const isIsolasi = /isolasi|hep/i.test(row.roomCategory);
+                  const statusTone =
+                    s.verificationStatus === 'Approved'
+                      ? 'text-emerald-700'
+                      : s.verificationStatus === 'Revision'
+                      ? 'text-rose-700'
+                      : s.verificationStatus === 'Draft'
+                      ? 'text-slate-600'
+                      : 'text-amber-700';
+                  const statusShort =
+                    s.verificationStatus === 'Approved'
+                      ? 'Approved'
+                      : s.verificationStatus === 'Revision'
+                      ? 'Revisi'
+                      : s.verificationStatus === 'Draft'
+                      ? 'Draft'
+                      : 'Pending';
+
+                  return (
+                    <div
+                      key={s.id}
+                      className={`p-3.5 space-y-2.5 text-xs ${
+                        rowIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+                            <span className="font-bold text-[#0e3a53]">Bed {row.bedMachine}</span>
+                            <span>·</span>
+                            <span className="font-semibold text-slate-700">{row.statusRawat}</span>
+                            <span>·</span>
+                            <span className={isIsolasi ? 'font-bold text-amber-700' : ''}>
+                              {row.roomCategory}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 font-semibold text-slate-900 text-sm">
+                            {s.patientName}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            RM {s.patientRm}
+                          </div>
+                        </div>
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className={`text-[11px] font-semibold ${statusTone}`}>
+                            {statusShort}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setDetailEntryId(s.id)}
+                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Detail
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] border-t border-slate-100 pt-2">
+                        <div>
+                          <span className="text-slate-500">Akses / Durasi: </span>
+                          <span className="font-semibold text-slate-800">
+                            {row.vascularAccessLabel}
+                          </span>
+                          {row.vascularAccessNote ? ` (${row.vascularAccessNote})` : ''} ·{' '}
+                          <span className="font-mono tabular-nums">
+                            {formatNumId(row.durationHours, 1)} jam
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">BB (Pre/Post/Krg): </span>
+                          <span className="font-mono tabular-nums font-medium text-slate-800">
+                            {formatNumId(s.preWeight, 1)} / {formatNumId(s.postWeight, 1)} /{' '}
+                            {formatNumId(row.dryWeight, 1)} kg
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Qb/Qd &amp; Heparin: </span>
+                          <span className="font-mono tabular-nums text-slate-800">
+                            {row.qbVal !== null ? formatIntId(row.qbVal) : '-'}/
+                            {row.qdVal !== null ? formatIntId(row.qdVal) : '-'}
+                          </span>{' '}
+                          · {row.heparinDisplay}
+                        </div>
+                        <div>
+                          <span className="text-slate-500">UF &amp; Kt/V: </span>
+                          <span className="font-mono tabular-nums text-slate-800">
+                            {formatIntId(s.ufGoal)} / {formatIntId(s.ufAchieved)} ml
+                          </span>{' '}
+                          · Kt/V {row.ktvDisplay}
+                        </div>
+                        <div>
+                          <span className="text-slate-500">TD Pre / Post: </span>
+                          <span className="font-mono tabular-nums text-slate-800">
+                            {s.preBp || '-'} / {s.postBp || '-'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Perawat: </span>
+                          <span className="font-medium text-slate-800">{s.nurseName}</span> (Shift{' '}
+                          {s.shift})
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-slate-500">TD Intra HD: </span>
+                          <span className="font-mono tabular-nums text-slate-800">
+                            {row.intraBpLines.length > 0 ? row.intraBpLines.join(' · ') : '-'}
+                          </span>
+                        </div>
+                        <div className="col-span-2">
+                          <span className="text-slate-500">Transfusi / EPO: </span>
+                          <span className="text-slate-800">
+                            Trf {row.transfusionDisplay} · EPO {row.epoDisplay}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop & Print Fluid Table — Fits 100% Width Without Horizontal Scroll */}
+              <table className="hidden md:table print:table w-full md:table-fixed print:table-auto border-collapse text-[10.5px] text-slate-800">
+                <colgroup>
+                  <col className="w-[4.5%]" />
+                  <col className="w-[11.5%]" />
+                  <col className="w-[6.0%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[8.0%]" />
+                  <col className="w-[8.5%]" />
+                  <col className="w-[8.0%]" />
+                  <col className="w-[4.0%]" />
+                  <col className="w-[6.0%]" />
+                  <col className="w-[8.5%]" />
+                  <col className="w-[6.0%]" />
+                  <col className="w-[7.5%]" />
+                  <col className="w-[7.0%]" />
+                  <col className="no-print w-[7.0%]" />
+                </colgroup>
                 <thead className="sticky top-0 z-20">
                   {/* Row 1: Grouped Category Headers */}
-                  <tr className="bg-[#1b4f6e] text-white text-[10px] uppercase tracking-wider leading-tight">
+                  <tr className="bg-[#1b4f6e] text-white text-[9.5px] uppercase tracking-wide leading-tight">
                     <th
                       rowSpan={2}
-                      className="w-[72px] min-w-[72px] max-w-[72px] md:sticky md:left-0 z-30 bg-[#1b4f6e] border border-[#2d6687] px-2 py-2 text-center font-bold whitespace-normal"
+                      className="border border-[#2d6687] px-1 py-1.5 text-center font-bold whitespace-normal break-words"
                     >
-                      NO. BED / MESIN
+                      NO. BED
                     </th>
                     <th
                       rowSpan={2}
-                      className="w-[172px] min-w-[172px] max-w-[192px] md:sticky md:left-[72px] z-30 bg-[#1b4f6e] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)] border border-[#2d6687] px-2 py-2 text-left font-bold whitespace-normal"
+                      className="border border-[#2d6687] px-1.5 py-1.5 text-left font-bold whitespace-normal break-words"
                     >
                       NAMA PASIEN / NO. RM
                     </th>
                     <th
-                      colSpan={2}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
+                      rowSpan={2}
+                      className="border border-[#2d6687] px-1 py-1.5 text-center font-bold whitespace-normal break-words"
                     >
                       STATUS &amp; RUANG
                     </th>
                     <th
-                      colSpan={2}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
+                      rowSpan={2}
+                      className="border border-[#2d6687] px-1 py-1.5 text-left font-bold whitespace-normal break-words"
                     >
-                      PENGATURAN TEKNIS &amp; PRE-HD
+                      AKSES &amp; DURASI
                     </th>
                     <th
-                      colSpan={6}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
+                      colSpan={2}
+                      className="border border-[#2d6687] px-1 py-1 text-center font-bold whitespace-normal"
                     >
-                      PARAMETER BERAT BADAN &amp; ALIRAN
+                      BERAT BADAN &amp; ALIRAN
+                    </th>
+                    <th
+                      colSpan={2}
+                      className="border border-[#2d6687] px-1 py-1 text-center font-bold whitespace-normal"
+                    >
+                      ULTRAFILTRASI &amp; ADEKUASI
                     </th>
                     <th
                       colSpan={3}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
-                    >
-                      MONITORING ULTRAFILTRASI &amp; ADEKUASI
-                    </th>
-                    <th
-                      colSpan={2}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
+                      className="border border-[#2d6687] px-1 py-1 text-center font-bold whitespace-normal"
                     >
                       TANDA VITAL (HEMODINAMIK)
                     </th>
                     <th
-                      colSpan={2}
-                      className="border border-[#2d6687] px-2 py-1.5 text-center font-bold whitespace-normal"
+                      rowSpan={2}
+                      className="border border-[#2d6687] px-1 py-1.5 text-center font-bold whitespace-normal break-words"
                     >
                       TRANSFUSI &amp; EPO
                     </th>
                     <th
                       rowSpan={2}
-                      className="border border-[#2d6687] px-2 py-2 text-center font-bold whitespace-normal"
+                      className="border border-[#2d6687] px-1 py-1.5 text-left font-bold whitespace-normal break-words"
                     >
-                      PERAWAT PELAKSANA
+                      PERAWAT
                     </th>
                     <th
                       rowSpan={2}
-                      className="no-print border border-[#2d6687] px-2 py-2 text-center font-bold whitespace-normal"
+                      className="no-print border border-[#2d6687] px-1 py-1.5 text-center font-bold whitespace-normal break-words"
                     >
-                      STATUS
-                    </th>
-                    <th
-                      rowSpan={2}
-                      className="no-print border border-[#2d6687] px-2 py-2 text-center font-bold whitespace-normal"
-                    >
-                      AKSI
+                      STATUS &amp; AKSI
                     </th>
                   </tr>
 
                   {/* Row 2: Specific Sub-Columns */}
-                  <tr className="bg-[#236084] text-white text-[9.5px] uppercase tracking-wide leading-tight">
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      Status
+                  <tr className="bg-[#236084] text-white text-[9px] uppercase tracking-wide leading-tight">
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
+                      BB PRE / POST / KRG (KG)
                     </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      RUANG
-                    </th>
-
-                    <th className="border border-[#34759b] px-2 py-1.5 text-left font-semibold whitespace-normal">
-                      AKSES VASKULAR
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      DURASI (JAM)
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
+                      QB/QD &amp; HEPARIN
                     </th>
 
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      BB PRE HD (KG)
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
+                      TARGET / CAPAIAN (ML)
                     </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      BB POST HD (KG)
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      BB KERING (KG)
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      QB (ML/M)
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      QD (ML/M)
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-left font-semibold whitespace-normal">
-                      HEPARIN
-                    </th>
-
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      TARGET UF (ML)
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
                       KT/V
                     </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      CAPAIAN UF (ML)
-                    </th>
 
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
                       TD PRE (MMHG)
                     </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
+                      TD INTRA HD (MMHG)
+                    </th>
+                    <th className="border border-[#34759b] px-1 py-1 text-center font-semibold whitespace-normal break-words">
                       TD POST (MMHG)
-                    </th>
-
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      TRANSFUSI
-                    </th>
-                    <th className="border border-[#34759b] px-2 py-1.5 text-center font-semibold whitespace-normal">
-                      EPO
                     </th>
                   </tr>
                 </thead>
@@ -1455,153 +1591,208 @@ export function PatientReportsPage({
                     return (
                       <tr
                         key={s.id}
-                        className={`${stickyBg} hover:bg-sky-50/60 transition-colors`}
+                        className={`${stickyBg} hover:bg-sky-50/60 transition-colors align-top`}
                       >
-                        {/* NO. BED / MESIN (Kolom Paling Kiri) */}
-                        <td
-                          className={`f4-col-fit w-[72px] min-w-[72px] max-w-[72px] md:sticky md:left-0 z-10 ${stickyBg} border border-slate-200 px-2 py-2 text-center font-mono font-semibold whitespace-nowrap`}
-                        >
+                        {/* 1. NO. BED / MESIN */}
+                        <td className="f4-col-fit border border-slate-200 px-1 py-1.5 text-center font-mono font-semibold tabular-nums break-words">
                           {row.bedMachine}
                         </td>
 
-                        {/* DATA IDENTITAS & STATUS PASIEN */}
-                        <td
-                          className={`f4-col-fit w-[172px] min-w-[172px] max-w-[192px] md:sticky md:left-[72px] z-10 ${stickyBg} md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)] border border-slate-200 px-2 py-2 whitespace-normal break-words`}
-                        >
-                          <div className="font-medium text-slate-900">{s.patientName}</div>
-                          <div className="f4-patient-sub font-mono text-[10px] text-slate-500 tabular-nums">
+                        {/* 2. NAMA PASIEN / NO. RM */}
+                        <td className="f4-col-flex border border-slate-200 px-1.5 py-1.5 whitespace-normal break-words">
+                          <div className="font-medium text-slate-900 leading-snug">
+                            {s.patientName}
+                          </div>
+                          <div className="f4-patient-sub font-mono text-[9.5px] text-slate-500 tabular-nums mt-0.5">
                             {s.patientRm}
                           </div>
                         </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-semibold whitespace-nowrap">
-                          {row.statusRawat}
-                        </td>
-                        <td
-                          className={`f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center whitespace-nowrap ${
-                            isIsolasi ? 'font-bold text-slate-900' : ''
-                          }`}
-                        >
-                          {row.roomCategory}
+
+                        {/* 3. STATUS & RUANG */}
+                        <td className="f4-col-flex border border-slate-200 px-1 py-1.5 text-center whitespace-normal break-words">
+                          <div className="font-semibold text-slate-900">{row.statusRawat}</div>
+                          <div
+                            className={`f4-patient-sub text-[9.5px] leading-tight mt-0.5 ${
+                              isIsolasi ? 'font-bold text-slate-900' : 'text-slate-600'
+                            }`}
+                          >
+                            {row.roomCategory}
+                          </div>
                         </td>
 
-                        {/* PENGATURAN TEKNIS & PRE-HD */}
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 whitespace-nowrap">
-                          <div className="font-semibold text-slate-900">{row.vascularAccessLabel}</div>
+                        {/* 4. AKSES VASKULAR & DURASI */}
+                        <td className="f4-col-flex border border-slate-200 px-1.5 py-1.5 whitespace-normal break-words">
+                          <div className="font-semibold text-slate-900 leading-tight">
+                            {row.vascularAccessLabel}
+                          </div>
                           {row.vascularAccessNote && (
-                            <div className="f4-patient-sub text-[10px] text-slate-500">
+                            <div className="f4-patient-sub text-[9.5px] text-slate-500 leading-tight">
                               {row.vascularAccessNote}
                             </div>
                           )}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {formatNumId(row.durationHours, 1)}
-                        </td>
-
-                        {/* PARAMETER BERAT BADAN & ALIRAN + HEPARIN */}
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {formatNumId(s.preWeight, 1)}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {formatNumId(s.postWeight, 1)}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {formatNumId(row.dryWeight, 1)}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {row.qbVal !== null ? formatIntId(row.qbVal) : '-'}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {row.qdVal !== null ? formatIntId(row.qdVal) : '-'}
-                        </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 whitespace-nowrap">
-                          {row.heparinDisplay}
+                          <div className="f4-patient-sub font-mono text-[9.5px] text-slate-600 tabular-nums mt-0.5">
+                            {formatNumId(row.durationHours, 1)} jam
+                          </div>
                         </td>
 
-                        {/* MONITORING ULTRAFILTRASI & ADEKUASI */}
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                          {formatIntId(s.ufGoal)}
+                        {/* 5. BB PRE / POST / KERING */}
+                        <td className="f4-col-flex border border-slate-200 px-1 py-1.5 font-mono text-[10px] tabular-nums">
+                          <div className="space-y-0.5 leading-tight">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-sans text-slate-400">Pre</span>
+                              <span>{formatNumId(s.preWeight, 1)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-sans text-slate-400">Post</span>
+                              <span>{formatNumId(s.postWeight, 1)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-sans text-slate-400">Krg</span>
+                              <span>{formatNumId(row.dryWeight, 1)}</span>
+                            </div>
+                          </div>
                         </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap text-slate-700">
+
+                        {/* 6. QB/QD & HEPARIN */}
+                        <td className="f4-col-flex border border-slate-200 px-1 py-1.5 text-center whitespace-normal break-words">
+                          <div className="font-mono text-[10px] tabular-nums text-slate-900 leading-tight">
+                            {row.qbVal !== null ? formatIntId(row.qbVal) : '-'}/
+                            {row.qdVal !== null ? formatIntId(row.qdVal) : '-'}
+                          </div>
+                          <div className="f4-patient-sub text-[9.5px] text-slate-600 leading-tight mt-0.5 break-words">
+                            {row.heparinDisplay}
+                          </div>
+                        </td>
+
+                        {/* 7. TARGET & CAPAIAN UF */}
+                        <td className="f4-col-flex border border-slate-200 px-1 py-1.5 font-mono text-[10px] tabular-nums">
+                          <div className="space-y-0.5 leading-tight">
+                            <div className="flex items-center justify-between gap-1 text-slate-600">
+                              <span className="text-[9px] font-sans text-slate-400">Tgt</span>
+                              <span>{formatIntId(s.ufGoal)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-1 font-semibold text-slate-900">
+                              <span className="text-[9px] font-sans font-normal text-slate-400">
+                                Cap
+                              </span>
+                              <span>{formatIntId(s.ufAchieved)}</span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 8. KT/V */}
+                        <td className="f4-col-fit border border-slate-200 px-1 py-1.5 text-center font-mono tabular-nums text-slate-700">
                           {row.ktvDisplay}
                         </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
-                          {formatIntId(s.ufAchieved)}
-                        </td>
 
-                        {/* TANDA VITAL */}
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                        {/* 9. TD PRE */}
+                        <td className="f4-col-fit border border-slate-200 px-1 py-1.5 text-center font-mono text-[10px] tabular-nums">
                           {s.preBp || '-'}
                         </td>
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+
+                        {/* 10. TD INTRA HD */}
+                        <td className="f4-col-flex border border-slate-200 px-1 py-1.5 text-center font-mono text-[9.5px] tabular-nums break-words">
+                          {row.intraBpLines.length > 0 ? (
+                            <div className="space-y-0.5 leading-tight">
+                              {row.intraBpLines.map((line, lineIdx) => (
+                                <div key={lineIdx}>{line}</div>
+                              ))}
+                            </div>
+                          ) : (
+                            '-'
+                          )}
+                        </td>
+
+                        {/* 11. TD POST */}
+                        <td className="f4-col-fit border border-slate-200 px-1 py-1.5 text-center font-mono text-[10px] tabular-nums">
                           {s.postBp || '-'}
                         </td>
 
-                        {/* TRANSFUSI & EPO */}
+                        {/* 12. TRANSFUSI & EPO */}
                         <td
-                          className={`f4-col-flex border border-slate-200 px-2 py-2 text-center align-top whitespace-normal break-words ${
-                            row.transfusionGiven === true ? 'bg-rose-50/50' : ''
+                          className={`f4-col-flex border border-slate-200 px-1 py-1.5 text-[9.5px] leading-tight whitespace-normal break-words ${
+                            row.transfusionGiven === true
+                              ? 'bg-rose-50/50'
+                              : row.epoGiven === true
+                              ? 'bg-teal-50/50'
+                              : ''
                           }`}
                         >
-                          {row.transfusionGiven === null ? (
-                            <span className="text-slate-400">-</span>
-                          ) : row.transfusionGiven ? (
+                          <div className="space-y-0.5">
                             <div>
-                              <span className="font-semibold text-rose-700">Ya</span>
-                              {row.transfusionNote && (
-                                <div className="f4-patient-sub text-[10px] text-slate-600 mt-0.5">
-                                  {row.transfusionNote}
-                                </div>
+                              <span className="text-slate-400">Trf: </span>
+                              {row.transfusionGiven === null ? (
+                                <span className="text-slate-400">-</span>
+                              ) : row.transfusionGiven ? (
+                                <span className="font-semibold text-rose-700">
+                                  Ya{row.transfusionNote ? ` (${row.transfusionNote})` : ''}
+                                </span>
+                              ) : (
+                                <span className="text-slate-600">Tdk</span>
                               )}
                             </div>
-                          ) : (
-                            <span className="text-slate-600">Tidak</span>
-                          )}
-                        </td>
-                        <td
-                          className={`f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center align-top whitespace-nowrap ${
-                            row.epoGiven === true ? 'bg-teal-50/50' : ''
-                          }`}
-                        >
-                          {row.epoGiven === null ? (
-                            <span className="text-slate-400">-</span>
-                          ) : row.epoGiven ? (
                             <div>
-                              <span className="font-semibold text-teal-700">Ya</span>
-                              {row.epoNote && (
-                                <div className="f4-patient-sub text-[10px] text-slate-600 mt-0.5 whitespace-normal">
-                                  {row.epoNote}
-                                </div>
+                              <span className="text-slate-400">EPO: </span>
+                              {row.epoGiven === null ? (
+                                <span className="text-slate-400">-</span>
+                              ) : row.epoGiven ? (
+                                <span className="font-semibold text-teal-700">
+                                  Ya{row.epoNote ? ` (${row.epoNote})` : ''}
+                                </span>
+                              ) : (
+                                <span className="text-slate-600">Tdk</span>
                               )}
                             </div>
-                          ) : (
-                            <span className="text-slate-600">Tidak</span>
-                          )}
+                          </div>
                         </td>
 
-                        {/* PERAWAT PELAKSANA */}
-                        <td className="f4-col-fit w-[1%] border border-slate-200 px-2 py-2 whitespace-nowrap">
-                          <div className="font-medium text-slate-900">{s.nurseName}</div>
-                          <div className="f4-patient-sub text-[10px] font-mono text-slate-500">
+                        {/* 13. PERAWAT PELAKSANA */}
+                        <td className="f4-col-flex border border-slate-200 px-1.5 py-1.5 whitespace-normal break-words">
+                          <div className="font-medium text-slate-900 leading-tight">
+                            {s.nurseName}
+                          </div>
+                          <div className="f4-patient-sub text-[9.5px] font-mono text-slate-500 mt-0.5">
                             Shift {s.shift}
                           </div>
                         </td>
 
-                        {/* STATUS VERIFIKASI */}
-                        <td className="no-print f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center whitespace-nowrap">
-                          <VerificationBadge status={s.verificationStatus} />
-                        </td>
-
-                        {/* DETAIL BUTTON */}
-                        <td className="no-print f4-col-fit w-[1%] border border-slate-200 px-2 py-2 text-center whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setDetailEntryId(s.id)}
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
-                            title="Lihat Detail Lengkap 8 Bagian"
-                          >
-                            <Eye className="h-3 w-3" />
-                            Detail
-                          </button>
+                        {/* 14. STATUS & AKSI */}
+                        <td className="no-print border border-slate-200 px-1 py-1.5 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            {s.verificationStatus === 'Approved' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                <span>Approved</span>
+                              </span>
+                            ) : s.verificationStatus === 'Revision' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-rose-700">
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                <span>Revisi</span>
+                              </span>
+                            ) : s.verificationStatus === 'Draft' ? (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-600">
+                                <FileEdit className="h-3 w-3 shrink-0" />
+                                <span>Draft</span>
+                              </span>
+                            ) : (
+                              <span
+                                title="Menunggu Verifikasi"
+                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-amber-700"
+                              >
+                                <Clock className="h-3 w-3 shrink-0" />
+                                <span>Pending</span>
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDetailEntryId(s.id)}
+                              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+                              title="Lihat Detail Lengkap 8 Bagian"
+                            >
+                              <Eye className="h-3 w-3 shrink-0" />
+                              <span>Detail</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1613,55 +1804,71 @@ export function PatientReportsPage({
                     <tr className="bg-slate-100 font-bold text-slate-900">
                       <td
                         colSpan={2}
-                        className="md:sticky md:left-0 z-10 bg-slate-100 md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)] border border-slate-300 px-2 py-2 text-center uppercase tracking-wide whitespace-nowrap"
+                        className="border border-slate-300 px-1.5 py-2 text-center uppercase tracking-wide whitespace-normal"
                       >
                         TOTAL &amp; RATA-RATA
                       </td>
-                      <td
-                        colSpan={3}
-                        className="f4-col-fit border border-slate-300 px-2 py-2 text-center text-[10px] font-semibold text-slate-500 whitespace-nowrap"
-                      >
+                      <td className="border border-slate-300 px-1 py-2 text-center text-[9.5px] font-semibold text-slate-500">
                         Ringkasan Shift
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatNumId(summaryStats.avgDurasi, 1)}
+                      <td className="border border-slate-300 px-1.5 py-2 text-center font-mono text-[10px] tabular-nums">
+                        {formatNumId(summaryStats.avgDurasi, 1)} jam
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatNumId(summaryStats.avgPreW, 1)}
+                      <td className="border border-slate-300 px-1 py-1.5 font-mono text-[9.5px] tabular-nums">
+                        <div className="space-y-0.5 leading-tight">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[8.5px] font-sans font-normal text-slate-500">
+                              Pre
+                            </span>
+                            <span>{formatNumId(summaryStats.avgPreW, 1)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[8.5px] font-sans font-normal text-slate-500">
+                              Post
+                            </span>
+                            <span>{formatNumId(summaryStats.avgPostW, 1)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[8.5px] font-sans font-normal text-slate-500">
+                              Krg
+                            </span>
+                            <span>{formatNumId(summaryStats.avgDry, 1)}</span>
+                          </div>
+                        </div>
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatNumId(summaryStats.avgPostW, 1)}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatNumId(summaryStats.avgDry, 1)}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {summaryStats.avgQb !== null ? formatIntId(summaryStats.avgQb) : '-'}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
+                      <td className="border border-slate-300 px-1 py-2 text-center font-mono text-[10px] tabular-nums">
+                        {summaryStats.avgQb !== null ? formatIntId(summaryStats.avgQb) : '-'} /{' '}
                         {summaryStats.avgQd !== null ? formatIntId(summaryStats.avgQd) : '-'}
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatIntId(summaryStats.totalTargetUf)}
+                      <td className="border border-slate-300 px-1 py-1.5 font-mono text-[9.5px] tabular-nums">
+                        <div className="space-y-0.5 leading-tight">
+                          <div className="flex items-center justify-between gap-1 text-slate-600">
+                            <span className="text-[8.5px] font-sans font-normal">Tgt</span>
+                            <span>{formatIntId(summaryStats.totalTargetUf)}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-slate-900">
+                            <span className="text-[8.5px] font-sans font-normal">Cap</span>
+                            <span>{formatIntId(summaryStats.totalAchievedUf)}</span>
+                          </div>
+                        </div>
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        -
+                      <td className="border border-slate-300 px-1 py-2 text-center">-</td>
+                      <td className="border border-slate-300 px-1 py-2 text-center">-</td>
+                      <td className="border border-slate-300 px-1 py-2 text-center">-</td>
+                      <td className="border border-slate-300 px-1 py-2 text-center">-</td>
+                      <td className="border border-slate-300 px-1 py-1.5 text-center font-mono text-[9.5px] tabular-nums leading-tight">
+                        <div>
+                          Trf:{' '}
+                          {summaryStats.transfusionCount > 0
+                            ? `${summaryStats.transfusionCount} Ya`
+                            : '-'}
+                        </div>
+                        <div>
+                          EPO: {summaryStats.epoCount > 0 ? `${summaryStats.epoCount} Ya` : '-'}
+                        </div>
                       </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {formatIntId(summaryStats.totalAchievedUf)}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
-                      <td className="f4-col-flex border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {summaryStats.transfusionCount > 0 ? `${summaryStats.transfusionCount} Ya` : '-'}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center font-mono tabular-nums whitespace-nowrap">
-                        {summaryStats.epoCount > 0 ? `${summaryStats.epoCount} Ya` : '-'}
-                      </td>
-                      <td className="f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
-                      <td className="no-print f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
-                      <td className="no-print f4-col-fit w-[1%] border border-slate-300 px-2 py-2 text-center whitespace-nowrap">-</td>
+                      <td className="border border-slate-300 px-1 py-2 text-center">-</td>
+                      <td className="no-print border border-slate-300 px-1 py-2 text-center">-</td>
                     </tr>
                   </tfoot>
                 )}

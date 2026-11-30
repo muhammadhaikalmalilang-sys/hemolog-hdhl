@@ -22,6 +22,7 @@ export interface PatientReportPdfRow {
   qdVal: number | null;
   heparinDisplay: string;
   ktvDisplay: string;
+  intraBpLines: string[];
   hasComplication: boolean;
   complicationLines: string[];
   compTimeLines: string[];
@@ -132,8 +133,8 @@ interface LayoutPlan {
   padY: number;
 }
 
-// 20-column Page 1 layout (Complications moved to dedicated Page 2)
-const NUM_MAIN_COLS = 20;
+// 21-column Page 1 layout (Complications moved to dedicated Page 2)
+const NUM_MAIN_COLS = 21;
 
 const SUB_HEADERS = [
   'STATUS',
@@ -150,6 +151,7 @@ const SUB_HEADERS = [
   'KT/V',
   'CAPAIAN UF (ML)',
   'TD PRE (MMHG)',
+  'TD INTRA HD (MMHG)',
   'TD POST (MMHG)',
   'TRANSFUSI',
   'EPO',
@@ -162,9 +164,9 @@ const GROUP_HEADERS: Array<{ label: string; startCol: number; span: number; rowS
   { label: 'PENGATURAN TEKNIS & PRE-HD', startCol: 4, span: 2 },
   { label: 'PARAMETER BERAT BADAN & ALIRAN', startCol: 6, span: 6 },
   { label: 'MONITORING ULTRAFILTRASI & ADEKUASI', startCol: 12, span: 3 },
-  { label: 'TANDA VITAL (HEMODINAMIK)', startCol: 15, span: 2 },
-  { label: 'TRANSFUSI & EPO', startCol: 17, span: 2 },
-  { label: 'PERAWAT PELAKSANA', startCol: 19, span: 1, rowSpan2: true },
+  { label: 'TANDA VITAL (HEMODINAMIK)', startCol: 15, span: 3 },
+  { label: 'TRANSFUSI & EPO', startCol: 18, span: 2 },
+  { label: 'PERAWAT PELAKSANA', startCol: 20, span: 1, rowSpan2: true },
 ];
 
 function computeAllColumnWidths(
@@ -184,8 +186,8 @@ function computeAllColumnWidths(
     return doc.getTextWidth(pdfSafe(txt));
   };
 
-  // Fixed-fit columns (0, 2..16, 19); flexible columns: 1 (Nama), 17 (Transfusi), 18 (EPO)
-  const fitIndices = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19];
+  // Fixed-fit columns (0, 2..17, 20); flexible columns: 1 (Nama), 18 (Transfusi), 19 (EPO)
+  const fitIndices = [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20];
   const widths = new Array<number>(NUM_MAIN_COLS).fill(14);
 
   const headerMinTokens: Record<number, string> = {
@@ -204,8 +206,9 @@ function computeAllColumnWidths(
     13: 'KT/V',
     14: 'CAPAIAN',
     15: 'TD PRE',
-    16: 'TD POST',
-    19: 'PELAKSANA',
+    16: 'INTRA HD',
+    17: 'TD POST',
+    20: 'PELAKSANA',
   };
 
   for (const col of fitIndices) {
@@ -232,8 +235,16 @@ function computeAllColumnWidths(
       else if (col === 13) maxW = Math.max(maxW, measureW(r.ktvDisplay, bodyPt));
       else if (col === 14) maxW = Math.max(maxW, measureW(fmtInt(s.ufAchieved), bodyPt, true));
       else if (col === 15) maxW = Math.max(maxW, measureW(s.preBp || '-', bodyPt));
-      else if (col === 16) maxW = Math.max(maxW, measureW(s.postBp || '-', bodyPt));
-      else if (col === 19) {
+      else if (col === 16) {
+        if (r.intraBpLines.length > 0) {
+          for (const line of r.intraBpLines) {
+            maxW = Math.max(maxW, Math.min(34 * scale, measureW(line, bodyPt)));
+          }
+        } else {
+          maxW = Math.max(maxW, measureW('-', bodyPt));
+        }
+      } else if (col === 17) maxW = Math.max(maxW, measureW(s.postBp || '-', bodyPt));
+      else if (col === 20) {
         maxW = Math.max(maxW, Math.min(44 * scale, measureW(s.nurseName, bodyPt, true)));
         maxW = Math.max(maxW, measureW(`Shift ${s.shift}`, subPt));
       }
@@ -247,7 +258,7 @@ function computeAllColumnWidths(
     widths[col] = maxW + padX * 2 + 0.8;
   }
 
-  // Distribute remaining A3 width (408mm total) across Col 1 (Nama Pasien), Col 17 (Transfusi), Col 18 (EPO)
+  // Distribute remaining A3 width (408mm total) across Col 1 (Nama Pasien), Col 18 (Transfusi), Col 19 (EPO)
   const usedFixed = fitIndices.reduce((sum, idx) => sum + widths[idx], 0);
   const remaining = Math.max(60, PRINT_W_MM - usedFixed);
 
@@ -271,19 +282,19 @@ function computeAllColumnWidths(
     // Plenty of room on A3: give Nama Pasien generous width and distribute any surplus proportionally
     const surplus = remaining - (maxPatientNameW + targetTransfusionW + targetEpoW);
     widths[1] = maxPatientNameW + surplus * 0.72;
-    widths[17] = targetTransfusionW + surplus * (hasTransfusionNotes ? 0.18 : 0.14);
-    widths[18] = targetEpoW + surplus * (hasTransfusionNotes ? 0.1 : 0.14);
+    widths[18] = targetTransfusionW + surplus * (hasTransfusionNotes ? 0.18 : 0.14);
+    widths[19] = targetEpoW + surplus * (hasTransfusionNotes ? 0.1 : 0.14);
   } else {
     const flexTotal = maxPatientNameW + targetTransfusionW + targetEpoW;
     widths[1] = Math.max(42 * scale, (remaining * maxPatientNameW) / flexTotal);
-    widths[17] = Math.max(minTransfusionW, (remaining * targetTransfusionW) / flexTotal);
-    widths[18] = Math.max(minEpoW, (remaining * targetEpoW) / flexTotal);
+    widths[18] = Math.max(minTransfusionW, (remaining * targetTransfusionW) / flexTotal);
+    widths[19] = Math.max(minEpoW, (remaining * targetEpoW) / flexTotal);
   }
 
   // Exact normalization to PRINT_W_MM
   const actualSum = widths.reduce((a, b) => a + b, 0);
   if (Math.abs(actualSum - PRINT_W_MM) > 0.01) {
-    const flexCols = [1, 17, 18];
+    const flexCols = [1, 18, 19];
     const fixedSum = fitIndices.reduce((sum, idx) => sum + widths[idx], 0);
     const targetFlexSum = PRINT_W_MM - fixedSum;
     const currentFlexSum = flexCols.reduce((sum, idx) => sum + widths[idx], 0);
@@ -423,28 +434,32 @@ function buildLayoutPlan(
     colLines[13] = wrapCell(13, r.ktvDisplay, bodyPt);
     colLines[14] = wrapCell(14, fmtInt(s.ufAchieved), bodyPt, true);
     colLines[15] = wrapCell(15, s.preBp || '-', bodyPt);
-    colLines[16] = wrapCell(16, s.postBp || '-', bodyPt);
+    colLines[16] =
+      r.intraBpLines.length > 0
+        ? r.intraBpLines.flatMap((line) => wrapCell(16, line, bodyPt))
+        : ['-'];
+    colLines[17] = wrapCell(17, s.postBp || '-', bodyPt);
 
     if (r.transfusionGiven === null) {
-      colLines[17] = ['-'];
-    } else if (r.transfusionGiven) {
-      colLines[17] = ['Ya'];
-      if (r.transfusionNote) colSubLines[17] = wrapCell(17, r.transfusionNote, subPt, false);
-    } else {
-      colLines[17] = ['Tidak'];
-    }
-
-    if (r.epoGiven === null) {
       colLines[18] = ['-'];
-    } else if (r.epoGiven) {
+    } else if (r.transfusionGiven) {
       colLines[18] = ['Ya'];
-      if (r.epoNote) colSubLines[18] = wrapCell(18, r.epoNote, subPt, false);
+      if (r.transfusionNote) colSubLines[18] = wrapCell(18, r.transfusionNote, subPt, false);
     } else {
       colLines[18] = ['Tidak'];
     }
 
-    colLines[19] = wrapCell(19, s.nurseName, bodyPt, true);
-    colSubLines[19] = wrapCell(19, `Shift ${s.shift}`, subPt, false);
+    if (r.epoGiven === null) {
+      colLines[19] = ['-'];
+    } else if (r.epoGiven) {
+      colLines[19] = ['Ya'];
+      if (r.epoNote) colSubLines[19] = wrapCell(19, r.epoNote, subPt, false);
+    } else {
+      colLines[19] = ['Tidak'];
+    }
+
+    colLines[20] = wrapCell(20, s.nurseName, bodyPt, true);
+    colSubLines[20] = wrapCell(20, `Shift ${s.shift}`, subPt, false);
 
     let maxContentH = bodyLH;
     for (let c = 0; c < NUM_MAIN_COLS; c++) {
@@ -476,8 +491,8 @@ function buildLayoutPlan(
     footerVals[10] = summaryStats.avgQd !== null ? fmtInt(summaryStats.avgQd) : '-';
     footerVals[12] = fmtInt(summaryStats.totalTargetUf);
     footerVals[14] = fmtInt(summaryStats.totalAchievedUf);
-    footerVals[17] = summaryStats.transfusionCount > 0 ? `${summaryStats.transfusionCount} Ya` : '-';
-    footerVals[18] = summaryStats.epoCount > 0 ? `${summaryStats.epoCount} Ya` : '-';
+    footerVals[18] = summaryStats.transfusionCount > 0 ? `${summaryStats.transfusionCount} Ya` : '-';
+    footerVals[19] = summaryStats.epoCount > 0 ? `${summaryStats.epoCount} Ya` : '-';
   }
   const footerH = summaryStats ? bodyLH + padY * 2.2 : 0;
 
@@ -633,9 +648,9 @@ function drawBodyRow(
   for (let c = 0; c < NUM_MAIN_COLS; c++) {
     const w = colWidths[c];
 
-    if (c === 17 && row.transfusionGiven === true) {
+    if (c === 18 && row.transfusionGiven === true) {
       doc.setFillColor(254, 242, 242); // rose-50
-    } else if (c === 18 && row.epoGiven === true) {
+    } else if (c === 19 && row.epoGiven === true) {
       doc.setFillColor(240, 253, 250); // teal-50
     } else if (isEven) {
       doc.setFillColor(255, 255, 255);
@@ -649,7 +664,7 @@ function drawBodyRow(
 
     const lines = row.colLines[c];
     const subLines = row.colSubLines[c];
-    const isLeftAlign = c === 1 || c === 4 || c === 11 || c === 19;
+    const isLeftAlign = c === 1 || c === 4 || c === 11 || c === 20;
 
     let totalContentH = lines.length * bodyLH;
     if (subLines && subLines.length > 0) {
@@ -664,21 +679,21 @@ function drawBodyRow(
       (c === 3 && row.isIsolasi) ||
       c === 4 ||
       c === 14 ||
-      (c === 17 && row.transfusionGiven === true) ||
-      (c === 18 && row.epoGiven === true) ||
-      c === 19;
+      (c === 18 && row.transfusionGiven === true) ||
+      (c === 19 && row.epoGiven === true) ||
+      c === 20;
 
     doc.setFont('helvetica', isBold ? 'bold' : 'normal');
     doc.setFontSize(bodyPt);
 
-    if (c === 17 && row.transfusionGiven === true) {
+    if (c === 18 && row.transfusionGiven === true) {
       doc.setTextColor(190, 18, 60); // rose-700
-    } else if (c === 18 && row.epoGiven === true) {
+    } else if (c === 19 && row.epoGiven === true) {
       doc.setTextColor(15, 118, 110); // teal-700
     } else if (
       c === 13 ||
-      (c === 17 && row.transfusionGiven === false) ||
-      (c === 18 && row.epoGiven === false)
+      (c === 18 && row.transfusionGiven === false) ||
+      (c === 19 && row.epoGiven === false)
     ) {
       doc.setTextColor(71, 85, 105); // slate-600
     } else {
@@ -1615,6 +1630,7 @@ export function exportPatientServicesMobilePdf({
         : 'Tidak';
     const c3Lines: string[] = [
       `TD Pre HD: ${s.preBp || '-'} mmHg`,
+      `TD Intra HD: ${r.intraBpLines.length > 0 ? r.intraBpLines.join('; ') : '-'} mmHg`,
       `TD Post HD: ${s.postBp || '-'} mmHg`,
       `Transfusi: ${transfusiStr}`,
       `EPO: ${epoStr}`,
