@@ -950,78 +950,131 @@ export function QualityIndicatorsPage({
             Tidak ada data tindakan hemodialisis yang sesuai dengan filter indikator mutu saat ini.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs text-slate-800">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                  <th className="px-3 py-2 text-left">
-                    {periodMode === 'all' ? 'Bulan' : 'Shift'}
-                  </th>
-                  <th className="px-3 py-2 text-center">Jumlah Sesi</th>
-                  <th className="px-3 py-2 text-center">Rata-rata UFG</th>
-                  <th className="px-3 py-2 text-center">Rata-rata % UFG</th>
-                  <th className="px-3 py-2 text-center">Sesi Capai Target UFG</th>
-                  <th className="px-3 py-2 text-center">Rata-rata KT/V</th>
-                  <th className="px-3 py-2 text-center">Adekuat (≥ 1.8)</th>
-                  <th className="px-3 py-2 text-center">Optimal (1.5–1.79)</th>
-                  <th className="px-3 py-2 text-center">Rata-rata QB</th>
-                  <th className="px-3 py-2 text-center">QB ≥ 200 mL/mnt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {breakdownRows.map((row) => {
-                  const avgUfMl =
-                    row.sessions > 0 ? Math.round(row.achievedUfSum / row.sessions) : null;
-                  const avgUf = row.ufCount > 0 ? (row.ufSum / row.ufCount).toFixed(1) : null;
-                  const avgKtv = row.ktvCount > 0 ? (row.ktvSum / row.ktvCount).toFixed(2) : null;
-                  const avgQb = row.qbCount > 0 ? Math.round(row.qbSum / row.qbCount) : null;
-                  return (
-                    <tr key={row.key} className="hover:bg-slate-50/70">
-                      <td className="px-3 py-2.5 font-semibold text-slate-900">{row.label}</td>
-                      <td className="px-3 py-2.5 text-center font-mono tabular-nums">
-                        {row.sessions}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-900 tabular-nums">
-                        {avgUfMl !== null ? `${avgUfMl.toLocaleString('id-ID')} mL` : '-'}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono font-semibold text-[#0B5A8E] tabular-nums">
-                        {avgUf !== null ? `${avgUf}%` : '-'}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono tabular-nums">
-                        {row.ufMet}/{row.ufCount}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono font-semibold text-emerald-700 tabular-nums">
-                        {avgKtv !== null ? avgKtv : '-'}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono tabular-nums">
-                        {row.ktvAdekuat}/{row.ktvCount}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono tabular-nums">
-                        {row.ktvOptimal}/{row.ktvCount}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono font-semibold text-amber-700 tabular-nums">
-                        {avgQb !== null ? `${avgQb} mL/mnt` : '-'}
-                      </td>
-                      <td className="px-3 py-2.5 text-center font-mono tabular-nums">
-                        {row.qbGe200}/{row.qbCount}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <>
+            {/* Mobile Breakdown Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {breakdownRows.map((row) => {
+                const avgUfMl =
+                  row.sessions > 0 ? Math.round(row.achievedUfSum / row.sessions) : null;
+                const avgUf = row.ufCount > 0 ? (row.ufSum / row.ufCount).toFixed(1) : null;
+                const avgKtv = row.ktvCount > 0 ? (row.ktvSum / row.ktvCount).toFixed(2) : null;
+                const avgQb = row.qbCount > 0 ? Math.round(row.qbSum / row.qbCount) : null;
+                return (
+                  <div key={row.key} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-900">{row.label}</span>
+                      <span className="font-mono text-[11px] font-semibold text-slate-600 tabular-nums">
+                        {row.sessions} sesi
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px]">
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Rata UFG</span>
+                        <span className="font-mono font-bold text-[#0B5A8E] tabular-nums">
+                          {avgUf !== null ? `${avgUf}%` : '-'}
+                        </span>
+                        <span className="block font-mono text-[10px] text-slate-500">
+                          {avgUfMl !== null ? `${avgUfMl.toLocaleString('id-ID')} mL` : '-'} ({row.ufMet}/{row.ufCount})
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Rata KT/V</span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                          {avgKtv !== null ? avgKtv : '-'}
+                        </span>
+                        <span className="block font-mono text-[10px] text-slate-500">
+                          Adq {row.ktvAdekuat} · Opt {row.ktvOptimal}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px]">Rata QB</span>
+                        <span className="font-mono font-bold text-amber-700 tabular-nums">
+                          {avgQb !== null ? `${avgQb}` : '-'}
+                        </span>
+                        <span className="block font-mono text-[10px] text-slate-500">
+                          ≥200: {row.qbGe200}/{row.qbCount}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Breakdown Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full border-collapse text-xs text-slate-800">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+                    <th className="px-3 py-2 text-left">
+                      {periodMode === 'all' ? 'Bulan' : 'Shift'}
+                    </th>
+                    <th className="px-3 py-2 text-center">Jumlah Sesi</th>
+                    <th className="px-3 py-2 text-center">Rata-rata UFG</th>
+                    <th className="px-3 py-2 text-center">Rata-rata % UFG</th>
+                    <th className="px-3 py-2 text-center">Sesi Capai Target UFG</th>
+                    <th className="px-3 py-2 text-center">Rata-rata KT/V</th>
+                    <th className="px-3 py-2 text-center">Adekuat (≥ 1.8)</th>
+                    <th className="px-3 py-2 text-center">Optimal (1.5–1.79)</th>
+                    <th className="px-3 py-2 text-center">Rata-rata QB</th>
+                    <th className="px-3 py-2 text-center">QB ≥ 200 mL/mnt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {breakdownRows.map((row) => {
+                    const avgUfMl =
+                      row.sessions > 0 ? Math.round(row.achievedUfSum / row.sessions) : null;
+                    const avgUf = row.ufCount > 0 ? (row.ufSum / row.ufCount).toFixed(1) : null;
+                    const avgKtv = row.ktvCount > 0 ? (row.ktvSum / row.ktvCount).toFixed(2) : null;
+                    const avgQb = row.qbCount > 0 ? Math.round(row.qbSum / row.qbCount) : null;
+                    return (
+                      <tr key={row.key} className="hover:bg-slate-50/70">
+                        <td className="px-3 py-2.5 font-semibold text-slate-900">{row.label}</td>
+                        <td className="px-3 py-2.5 text-center font-mono tabular-nums">
+                          {row.sessions}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-900 tabular-nums">
+                          {avgUfMl !== null ? `${avgUfMl.toLocaleString('id-ID')} mL` : '-'}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-semibold text-[#0B5A8E] tabular-nums">
+                          {avgUf !== null ? `${avgUf}%` : '-'}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono tabular-nums">
+                          {row.ufMet}/{row.ufCount}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-semibold text-emerald-700 tabular-nums">
+                          {avgKtv !== null ? avgKtv : '-'}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono tabular-nums">
+                          {row.ktvAdekuat}/{row.ktvCount}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono tabular-nums">
+                          {row.ktvOptimal}/{row.ktvCount}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono font-semibold text-amber-700 tabular-nums">
+                          {avgQb !== null ? `${avgQb} mL/mnt` : '-'}
+                        </td>
+                        <td className="px-3 py-2.5 text-center font-mono tabular-nums">
+                          {row.qbGe200}/{row.qbCount}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
       {/* Modal BUKA DATA per Indikator Mutu */}
       {activeDataModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 sm:p-5"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-0 sm:p-5"
           onClick={() => setActiveDataModal(null)}
         >
           <div
-            className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            className="flex h-[100dvh] sm:h-auto sm:max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-none sm:rounded-2xl border-0 sm:border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1143,8 +1196,8 @@ export function QualityIndicatorsPage({
             </div>
 
             {/* Filter Buttons inside Modal */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5 sm:px-5">
+              <div className="flex flex-nowrap overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap items-center gap-1.5">
                 {activeDataModal === 'UFG' &&
                   (
                     [
@@ -1158,7 +1211,7 @@ export function QualityIndicatorsPage({
                       key={opt.id}
                       type="button"
                       onClick={() => setModalFilter(opt.id)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         modalFilter === opt.id
                           ? 'border-[#0B5A8E] bg-[#0B5A8E] text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1182,7 +1235,7 @@ export function QualityIndicatorsPage({
                       key={opt.id}
                       type="button"
                       onClick={() => setModalFilter(opt.id)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         modalFilter === opt.id
                           ? 'border-emerald-700 bg-emerald-700 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1204,7 +1257,7 @@ export function QualityIndicatorsPage({
                       key={opt.id}
                       type="button"
                       onClick={() => setModalFilter(opt.id)}
-                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         modalFilter === opt.id
                           ? 'border-amber-600 bg-amber-600 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -1220,14 +1273,127 @@ export function QualityIndicatorsPage({
               </span>
             </div>
 
-            {/* Modal Table */}
+            {/* Modal Table + Mobile Cards */}
             <div className="flex-1 overflow-auto">
               {modalRows.length === 0 ? (
                 <div className="p-10 text-center text-xs text-slate-500">
                   Belum ada data tindakan hemodialisis pada filter yang dipilih.
                 </div>
               ) : (
-                <table className="w-full border-collapse text-xs text-slate-800">
+                <>
+                  <div className="md:hidden divide-y divide-slate-100">
+                    {modalRows.map((row, idx) => (
+                      <div key={row.entry.id} className="p-3.5 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">
+                              #{idx + 1} · {row.entry.patientName}
+                            </p>
+                            <p className="font-mono text-[11px] text-slate-500">
+                              RM {row.entry.patientRm || '-'} · {row.bedMachine}
+                            </p>
+                          </div>
+                          <div className="text-right font-mono text-[11px] text-slate-500 shrink-0">
+                            <div className="font-semibold text-slate-800">{formatDateId(row.entry.date)}</div>
+                            <div>Shift {row.entry.shift}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-[11px]">
+                          {activeDataModal === 'UFG' && (
+                            <>
+                              <div>
+                                <span className="text-slate-400">UFG: </span>
+                                <span className="font-mono font-bold text-slate-900">
+                                  {row.achievedUf.toLocaleString('id-ID')}
+                                </span>
+                                <span className="font-mono text-slate-500">
+                                  {' '}/ {row.targetUf.toLocaleString('id-ID')} mL
+                                </span>
+                              </div>
+                              <span
+                                className={`font-mono font-bold tabular-nums ${
+                                  row.ufPct === null
+                                    ? 'text-slate-400'
+                                    : row.ufPct >= 100
+                                    ? 'text-emerald-700'
+                                    : row.ufPct >= 90
+                                    ? 'text-[#0B5A8E]'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                {row.ufPct !== null ? `${row.ufPct.toFixed(1)}%` : '-'}
+                              </span>
+                            </>
+                          )}
+                          {activeDataModal === 'KTV' && (
+                            <>
+                              <div>
+                                <span className="text-slate-400">KT/V: </span>
+                                <span className="font-mono font-bold text-slate-900">
+                                  {row.ktv !== null ? row.ktv.toFixed(2) : '-'}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-semibold ${
+                                  row.ktv === null
+                                    ? 'text-slate-400'
+                                    : row.ktv >= 1.8
+                                    ? 'text-emerald-700'
+                                    : row.ktv >= 1.5
+                                    ? 'text-[#0B5A8E]'
+                                    : 'text-rose-700'
+                                }`}
+                              >
+                                {row.ktv === null
+                                  ? 'Belum Diisi'
+                                  : row.ktv >= 1.8
+                                  ? 'Adekuat (≥ 1.8)'
+                                  : row.ktv >= 1.5
+                                  ? 'Optimal (1.5–1.79)'
+                                  : 'Tidak Adekuat (< 1.5)'}
+                              </span>
+                            </>
+                          )}
+                          {activeDataModal === 'QB' && (
+                            <>
+                              <div>
+                                <span className="text-slate-400">QB: </span>
+                                <span className="font-mono font-bold text-slate-900">
+                                  {row.qb !== null ? `${Math.round(row.qb)} mL/mnt` : '-'}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-semibold ${
+                                  row.qb === null
+                                    ? 'text-slate-400'
+                                    : row.qb >= 250
+                                    ? 'text-emerald-700'
+                                    : row.qb >= 200
+                                    ? 'text-[#0B5A8E]'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                {row.qb === null
+                                  ? 'Belum Diisi'
+                                  : row.qb >= 250
+                                  ? 'Optimal (≥ 250)'
+                                  : row.qb >= 200
+                                  ? 'Memenuhi (≥ 200)'
+                                  : 'Di Bawah 200'}
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-slate-500">
+                          Perawat: <strong className="text-slate-700">{row.entry.nurseName}</strong>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <table className="hidden md:table w-full border-collapse text-xs text-slate-800">
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-[#1b4f6e] text-white text-[10px] uppercase tracking-wider">
                       <th className="border border-[#2d6687] px-2.5 py-2 text-center w-10">No</th>
@@ -1414,6 +1580,7 @@ export function QualityIndicatorsPage({
                     ))}
                   </tbody>
                 </table>
+                </>
               )}
             </div>
 

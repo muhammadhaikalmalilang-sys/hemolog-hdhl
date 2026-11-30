@@ -2881,10 +2881,14 @@ export function PjShiftReportsPage({
         )}
       </div>
 
+      <div className="no-print md:hidden rounded-xl border border-sky-200 bg-sky-50/80 px-3.5 py-2 text-[11px] font-medium text-[#0B5A8E]">
+        Pratinjau formulir resmi F4 di bawah dapat digeser ke kiri/kanan pada layar HP, atau gunakan tombol Unduh PDF di atas.
+      </div>
+
       {/* Main Institutional Report Sheet Matching PDF */}
       <div
         ref={sheetRef}
-        className="f4-print-sheet f4-pj-portrait rounded-xl border border-slate-300 bg-white p-4 sm:p-6 shadow-sm space-y-4"
+        className="f4-print-sheet f4-pj-portrait rounded-xl border border-slate-300 bg-white p-3 sm:p-6 shadow-sm space-y-4"
       >
         {/* Institutional Header */}
         <div className="pj-doc-header text-center border-b border-slate-300 pb-3">

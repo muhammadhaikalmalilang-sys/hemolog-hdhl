@@ -120,7 +120,7 @@ export function SidebarLayout({
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-700 hover:bg-white/50 lg:hidden"
+          className="absolute right-2.5 top-2.5 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-700 hover:bg-white/50 lg:hidden"
           aria-label="Tutup Menu"
         >
           <X className="h-5 w-5" />
@@ -220,17 +220,62 @@ export function SidebarLayout({
           <div className="absolute inset-0 bg-gradient-to-b from-sky-50/70 via-white/70 to-slate-100/85" />
         </div>
 
-        <main className="relative flex-1 p-4 sm:p-6 lg:p-7 max-w-[1440px] w-full mx-auto space-y-5 print:block print:p-0 print:max-w-none print:space-y-0">
-          {/* Retained Context Strip: Tanggal Aktif, Role/Hak Akses, dan Jadwal Shift dari Administrator */}
-          <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/90 backdrop-blur-sm px-4 py-2.5 shadow-sm text-xs text-slate-700">
+        <main className="relative flex-1 p-3 pb-20 sm:p-6 sm:pb-24 lg:p-7 lg:pb-7 max-w-[1440px] w-full mx-auto space-y-4 sm:space-y-5 print:block print:p-0 print:pb-0 print:max-w-none print:space-y-0">
+          {/* Compact Mobile Header (< sm) */}
+          {(() => {
+            const activeMenuMeta = menuItems.find((m) => m.id === activeMenu);
+            const hasMyAccount = menuItems.some((m) => m.id === 'my_account');
+            return (
+              <div className="no-print flex sm:hidden items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-sm px-2.5 py-1.5 shadow-sm text-xs text-slate-700">
+                <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileOpen(true)}
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:bg-slate-100 shrink-0"
+                    aria-label="Buka Menu Navigasi"
+                  >
+                    <Menu className="h-5 w-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="truncate font-display text-sm font-bold text-[#0B5A8E] leading-tight">
+                      {activeMenuMeta?.label || 'HemoLog HDHL'}
+                    </div>
+                    <div className="truncate text-[11px] font-medium text-slate-500 leading-tight mt-0.5">
+                      {todaySchedule
+                        ? todaySchedule.shift === 'Libur' || todaySchedule.shift === 'Cuti'
+                          ? todaySchedule.shift
+                          : `Shift ${todaySchedule.shift}`
+                        : 'Belum Diatur'}{' '}
+                      · {userProfile.role}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasMyAccount) onSelectMenu('my_account');
+                    else setMobileOpen(true);
+                  }}
+                  className="inline-flex min-h-[44px] max-w-[42%] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-100 shrink-0"
+                  aria-label="Profil Pengguna"
+                >
+                  <User className="h-3.5 w-3.5 text-[#0B5A8E] shrink-0" />
+                  <span className="truncate">{userProfile.fullName}</span>
+                </button>
+              </div>
+            );
+          })()}
+
+          {/* Retained Context Strip (sm & Desktop): Tanggal Aktif, Role/Hak Akses, dan Jadwal Shift */}
+          <div className="no-print hidden sm:flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white/90 backdrop-blur-sm px-4 py-2.5 shadow-sm text-xs text-slate-700">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden shrink-0"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden shrink-0"
                 aria-label="Buka Menu Navigasi"
               >
-                <Menu className="h-4 w-4" />
+                <Menu className="h-4.5 w-4.5" />
               </button>
               <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
                 <Calendar className="h-3.5 w-3.5 text-[#0B5A8E] shrink-0" />
@@ -259,6 +304,101 @@ export function SidebarLayout({
 
           {children}
         </main>
+
+        {/* Mobile/Tablet Fixed Bottom Tab Bar */}
+        {(() => {
+          const PRIORITY_ORDER: MenuId[] = [
+            'dashboard',
+            'logbook',
+            'master_logbook',
+            'verifikasi',
+            'laporan_pasien',
+            'riwayat',
+            'jadwal_dinas',
+            'data_komplikasi',
+            'indikator_mutu',
+            'laporan_pj_shift',
+            'laporan_bulanan',
+          ];
+          const SHORT_LABELS: Partial<Record<MenuId, string>> = {
+            dashboard: 'Beranda',
+            logbook: 'Logbook',
+            master_logbook: 'Master',
+            verifikasi: 'Verifikasi',
+            laporan_pasien: 'Pasien',
+            riwayat: 'Riwayat',
+            jadwal_dinas: 'Jadwal',
+            data_komplikasi: 'Komplikasi',
+            indikator_mutu: 'Mutu',
+            laporan_pj_shift: 'PJ Shift',
+            laporan_bulanan: 'Bulanan',
+          };
+
+          const prioritized: typeof menuItems = [];
+          for (const id of PRIORITY_ORDER) {
+            const match = menuItems.find((m) => m.id === id);
+            if (match && prioritized.length < 4) prioritized.push(match);
+          }
+          for (const item of menuItems) {
+            if (prioritized.length >= 4) break;
+            if (item.id !== 'my_account' && !prioritized.some((p) => p.id === item.id)) {
+              prioritized.push(item);
+            }
+          }
+
+          return (
+            <nav
+              aria-label="Navigasi Cepat Mobile"
+              className="no-print lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_-4px_18px_-6px_rgba(15,23,42,0.12)] pb-[env(safe-area-inset-bottom)]"
+            >
+              <div
+                className="grid h-14 items-stretch"
+                style={{ gridTemplateColumns: `repeat(${prioritized.length + 1}, minmax(0, 1fr))` }}
+              >
+                {prioritized.map((item) => {
+                  const Icon = MENU_ICONS[item.id];
+                  const isActive = item.id === activeMenu;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNavClick(item.id)}
+                      className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors ${
+                        isActive ? 'text-[#0B5A8E]' : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      {isActive && (
+                        <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-[#0B5A8E]" />
+                      )}
+                      <span className="relative inline-flex">
+                        <Icon className="h-4.5 w-4.5" />
+                        {item.id === 'verifikasi' && pendingVerificationCount > 0 && (
+                          <span className="absolute -right-2.5 -top-1.5 min-w-[16px] rounded-full bg-amber-500 px-1 text-center font-mono text-[9px] font-bold leading-4 text-white tabular-nums">
+                            {pendingVerificationCount > 99 ? '99+' : pendingVerificationCount}
+                          </span>
+                        )}
+                      </span>
+                      <span className="truncate max-w-full leading-none">
+                        {SHORT_LABELS[item.id] || item.label}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setMobileOpen(true)}
+                  className={`relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors ${
+                    mobileOpen ? 'text-[#0B5A8E]' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Menu className="h-4.5 w-4.5" />
+                  <span className="leading-none">Menu</span>
+                </button>
+              </div>
+            </nav>
+          );
+        })()}
       </div>
     </div>
   );

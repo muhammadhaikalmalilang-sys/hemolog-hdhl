@@ -4285,38 +4285,44 @@ export function LogbookWizardModal({
             </div>
 
             {/* Kalkulator IDWG Otomatis */}
-            <div className="rounded-lg border border-sky-200/80 bg-sky-50/45 p-3 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
+            <div className="rounded-lg border border-slate-200/90 bg-slate-50/70 px-3 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-200/70">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
                   <Calculator className="h-3.5 w-3.5 text-[#0e4e78]" />
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-[#0e4e78]">
-                    Kalkulator IDWG Otomatis
-                  </span>
-                  <span className="text-[11px] text-slate-500">(BB Datang − BB Kering)</span>
+                  <span>IDWG Otomatis</span>
                 </div>
 
                 <span
-                  className={`rounded border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
                     idwgMetrics.categoryTone === 'emerald'
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      ? 'text-emerald-700'
                       : idwgMetrics.categoryTone === 'amber'
-                      ? 'border-amber-200 bg-amber-50 text-amber-800'
+                      ? 'text-amber-700'
                       : idwgMetrics.categoryTone === 'rose'
-                      ? 'border-rose-200 bg-rose-50 text-rose-700'
-                      : 'border-slate-200 bg-white text-slate-500'
+                      ? 'text-rose-700'
+                      : 'text-slate-500'
                   }`}
                 >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      idwgMetrics.categoryTone === 'emerald'
+                        ? 'bg-emerald-500'
+                        : idwgMetrics.categoryTone === 'amber'
+                        ? 'bg-amber-500'
+                        : idwgMetrics.categoryTone === 'rose'
+                        ? 'bg-rose-500'
+                        : 'bg-slate-300'
+                    }`}
+                  />
                   {idwgMetrics.categoryLabel}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Nilai IDWG (kg)
-                  </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2 sm:divide-x sm:divide-slate-200/70">
+                <div className="sm:pr-2">
+                  <span className="block text-[10px] font-medium text-slate-500">IDWG</span>
                   <span
-                    className={`mt-0.5 block font-mono text-sm font-bold tabular-nums ${
+                    className={`block font-mono text-xs sm:text-[13px] font-bold tabular-nums ${
                       !idwgMetrics.ready
                         ? 'text-slate-400'
                         : idwgMetrics.categoryTone === 'rose'
@@ -4332,12 +4338,10 @@ export function LogbookWizardModal({
                   </span>
                 </div>
 
-                <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Persentase IDWG
-                  </span>
+                <div className="sm:px-3">
+                  <span className="block text-[10px] font-medium text-slate-500">% IDWG</span>
                   <span
-                    className={`mt-0.5 block font-mono text-sm font-bold tabular-nums ${
+                    className={`block font-mono text-xs sm:text-[13px] font-bold tabular-nums ${
                       !idwgMetrics.ready
                         ? 'text-slate-400'
                         : idwgMetrics.categoryTone === 'rose'
@@ -4349,15 +4353,15 @@ export function LogbookWizardModal({
                   >
                     {idwgMetrics.ready ? `${idwgMetrics.idwgPercent.toFixed(2)}%` : '—'}
                   </span>
-                  <span className="block text-[10px] text-slate-400">
-                    Target SPO ≤ 4% BB Kering
-                  </span>
                 </div>
 
-                <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                      Estimasi UF Cairan
+                <div className="sm:px-3">
+                  <span className="block text-[10px] font-medium text-slate-500">Estimasi UF</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs sm:text-[13px] font-bold tabular-nums text-slate-800">
+                      {idwgMetrics.ready
+                        ? `${idwgMetrics.ufEstimateMl.toLocaleString('id-ID')} mL`
+                        : '—'}
                     </span>
                     {!readOnly && idwgMetrics.ready && idwgMetrics.ufEstimateMl > 0 && (
                       <button
@@ -4375,38 +4379,29 @@ export function LogbookWizardModal({
                             loadingDose
                           );
                         }}
-                        className="text-[10px] font-bold text-[#0B5A8E] hover:underline"
+                        className="rounded border border-[#0B5A8E]/25 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#0B5A8E] hover:bg-sky-50 transition-colors"
                       >
-                        Isi ke UFG
+                        Isi UFG
                       </button>
                     )}
                   </div>
-                  <span className="mt-0.5 block font-mono text-sm font-bold tabular-nums text-slate-800">
-                    {idwgMetrics.ready
-                      ? `${idwgMetrics.ufEstimateMl.toLocaleString('id-ID')} mL`
-                      : '—'}
-                  </span>
-                  <span className="block text-[10px] text-slate-400">
-                    {idwgMetrics.ready && idwgMetrics.ufEstimateMl > MAX_UFG_ML
-                      ? 'Melebihi 5.000 mL (otomatis kembali ke 0 mL saat diisi)'
-                      : 'Acuan target UFG (Poin 3.5)'}
-                  </span>
                 </div>
 
-                <div className="rounded-md border border-slate-200/80 bg-white px-3 py-2">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                    Selisih Pre − Post HD
-                  </span>
-                  <span className="mt-0.5 block font-mono text-sm font-bold tabular-nums text-slate-800">
+                <div className="sm:pl-3">
+                  <span className="block text-[10px] font-medium text-slate-500">Selisih BB</span>
+                  <span className="block font-mono text-xs sm:text-[13px] font-bold tabular-nums text-slate-800">
                     {idwgMetrics.weightLossKg !== null
                       ? `${idwgMetrics.weightLossKg.toFixed(2)} kg`
                       : '—'}
                   </span>
-                  <span className="block text-[10px] text-slate-400">
-                    Penurunan BB setelah HD
-                  </span>
                 </div>
               </div>
+
+              {idwgMetrics.ready && idwgMetrics.ufEstimateMl > MAX_UFG_ML && (
+                <p className="mt-2 pt-1.5 border-t border-slate-200/70 text-[10px] font-medium text-amber-700">
+                  Melebihi batas 5.000 mL — otomatis kembali ke 0 mL saat diisi ke UFG.
+                </p>
+              )}
             </div>
 
             {!isPoint32Complete(preWeight, postWeight, dryWeight) && (
@@ -5331,57 +5326,76 @@ export function LogbookWizardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Formulir Asuhan Keperawatan Hemodialisa"
     >
-      <div className="flex max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+      <div className="flex h-[100dvh] sm:h-auto sm:max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-none sm:rounded-xl border-0 sm:border border-slate-200 bg-white shadow-2xl">
         {/* Top Navy Header Bar Matching Mockup */}
-        <div className="flex flex-col gap-3 bg-[#0e4e78] px-4 py-3.5 text-white sm:px-6 lg:flex-row lg:items-center lg:justify-between shrink-0">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="flex flex-col gap-2 bg-[#0e4e78] px-3 py-2.5 text-white sm:px-6 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between shrink-0">
+          <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap sm:px-3"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {readOnly ? 'Tutup Detail' : isVerifierEdit ? 'Kembali ke Verifikasi' : 'Daftar Pasien'}
+                </span>
+                <span className="sm:hidden">Kembali</span>
+              </button>
+
+              <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/15">
+                <Droplets className="h-4 w-4 text-sky-100" />
+              </div>
+
+              <div className="min-w-0">
+                <p className="truncate text-[10.5px] sm:text-[11px] font-medium text-sky-100/90">
+                  <span className="sm:hidden">
+                    Bagian {step}/8 · {selectedPatient ? selectedPatient.fullName : 'Pilih Pasien'}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {readOnly
+                      ? `Detail Lengkap Logbook Hemodialisa · Bagian ${step} dari 8`
+                      : isVerifierEdit
+                      ? `Ubah Logbook Sebelum Verifikasi (${userProfile?.role || 'Verifikator'}) · Bagian ${step} dari 8`
+                      : `${resolvedTemplate.formTitle} · Bagian ${step} dari 8`}
+                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
+                    <span className="font-semibold text-white">
+                      {selectedPatient ? `${selectedPatient.fullName} (${selectedPatient.mrn})` : 'Pilih Pasien'} ·{' '}
+                      {selectedMachine?.machineNumber || 'Mesin HD'}
+                    </span>
+                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
+                    <span>{formatFullDayDateId(date)}</span>
+                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
+                    <span>Shift {shift}</span>
+                  </span>
+                </p>
+                <div className="flex items-center gap-2">
+                  <h3 className="truncate font-display text-sm sm:text-base font-bold text-white">
+                    {activeStepMeta.title}
+                  </h3>
+                  {activeEntry && (
+                    <VerificationBadge status={activeEntry.verificationStatus} />
+                  )}
+                </div>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25 transition-colors lg:hidden"
+              aria-label="Tutup Formulir"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              {readOnly ? 'Tutup Detail' : isVerifierEdit ? 'Kembali ke Verifikasi' : 'Daftar Pasien'}
+              <X className="h-4 w-4" />
             </button>
-
-            <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/15">
-              <Droplets className="h-4 w-4 text-sky-100" />
-            </div>
-
-            <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-sky-100/90">
-                {readOnly
-                  ? `Detail Lengkap Logbook Hemodialisa · Bagian ${step} dari 8`
-                  : isVerifierEdit
-                  ? `Ubah Logbook Sebelum Verifikasi (${userProfile?.role || 'Verifikator'}) · Bagian ${step} dari 8`
-                  : `${resolvedTemplate.formTitle} · Bagian ${step} dari 8`}
-                <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                <span className="font-semibold text-white">
-                  {selectedPatient ? `${selectedPatient.fullName} (${selectedPatient.mrn})` : 'Pilih Pasien'} ·{' '}
-                  {selectedMachine?.machineNumber || 'Mesin HD'}
-                </span>
-                <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                <span>{formatFullDayDateId(date)}</span>
-                <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                <span>Shift {shift}</span>
-              </p>
-              <div className="flex items-center gap-2">
-                <h3 className="truncate font-display text-sm sm:text-base font-bold text-white">
-                  {activeStepMeta.title}
-                </h3>
-                {activeEntry && (
-                  <VerificationBadge status={activeEntry.verificationStatus} />
-                )}
-              </div>
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
             {/* Shift Switcher */}
             <div className="inline-flex items-center rounded-lg bg-[#093857] p-0.5 border border-white/10">
               {(
@@ -5398,7 +5412,7 @@ export function LogbookWizardModal({
                     type="button"
                     disabled={readOnly}
                     onClick={() => !readOnly && setShift(value)}
-                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'bg-white text-[#0e4e78] shadow-xs'
                         : 'text-sky-100 hover:text-white'
@@ -5416,7 +5430,7 @@ export function LogbookWizardModal({
                 type="button"
                 onClick={resetAllChecklist}
                 title="Reset seluruh checklist SPO Bagian 1–6 menjadi TIDAK DIKERJAKAN"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset SPO
@@ -5426,7 +5440,7 @@ export function LogbookWizardModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 transition-colors"
+              className="hidden lg:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 transition-colors"
               aria-label="Tutup Formulir"
             >
               <X className="h-4 w-4" />
@@ -5435,9 +5449,9 @@ export function LogbookWizardModal({
         </div>
 
         {/* 8-Tab Navigation Strip (Bagian 1 - Bagian 8) */}
-        <div className="border-b border-slate-200 bg-white px-4 py-2.5 sm:px-6 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
+            <div className="flex flex-nowrap overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap items-center gap-1.5">
               {activeSections.map((s) => {
                 const isActive = step === s.num;
                 const ptsInStep = activeSpoPoints.filter((p) => p.step === s.num);
@@ -5453,7 +5467,7 @@ export function LogbookWizardModal({
                     onClick={() => {
                       void handleSwitchStep(s.num);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       isActive
                         ? 'border-[#0e4e78] bg-[#0e4e78] text-white shadow-xs'
                         : stepAllDone
@@ -5478,7 +5492,7 @@ export function LogbookWizardModal({
               })}
             </div>
 
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 tabular-nums shrink-0">
+            <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 tabular-nums shrink-0">
               <Clock className="h-3.5 w-3.5 text-slate-400" />
               <span>
                 {doneSpoCount}/{totalSpoCount} SPO Unit
@@ -5488,15 +5502,15 @@ export function LogbookWizardModal({
         </div>
 
         {/* Active Patient Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-4 py-2 sm:px-6 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-medium text-slate-600">Pasien Logbook:</span>
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#0e4e78] px-3 py-1 text-[11px] font-bold text-white tabular-nums">
-              <span>#1</span>
-              <span>{selectedMachine?.machineNumber || 'BED HD'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}</span>
-              <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5 sm:px-6 sm:py-2 shrink-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
+            <span className="hidden sm:inline font-medium text-slate-600">Pasien Logbook:</span>
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-[#0e4e78] px-2.5 sm:px-3 py-1 text-[11px] font-bold text-white tabular-nums">
+              <span className="shrink-0">#1</span>
+              <span className="shrink-0">{selectedMachine?.machineNumber || 'BED HD'}</span>
+              <span aria-hidden="true" className="shrink-0">·</span>
+              <span className="truncate">{selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}</span>
+              <span className="shrink-0">
                 ({doneSpoCount}/{totalSpoCount})
               </span>
             </span>
@@ -5515,8 +5529,8 @@ export function LogbookWizardModal({
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 tabular-nums">
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {autoSaveInfo.docStatus === 'Revision'
-                  ? `Revisi tersimpan otomatis (${autoSaveInfo.timeLabel})`
-                  : `Draft tersimpan otomatis (${autoSaveInfo.timeLabel})`}
+                  ? `Revisi tersimpan (${autoSaveInfo.timeLabel})`
+                  : `Draft tersimpan (${autoSaveInfo.timeLabel})`}
               </span>
             )}
           </div>
@@ -5524,7 +5538,7 @@ export function LogbookWizardModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             {readOnly ? 'Tutup' : 'Daftar Pasien'}
@@ -5534,7 +5548,7 @@ export function LogbookWizardModal({
         {/* Main Scrollable Body */}
         <div
           ref={bodyScrollRef}
-          className="flex-1 overflow-y-auto bg-slate-50/60 px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+          className="flex-1 overflow-y-auto bg-slate-50/60 px-3 py-3 sm:px-6 sm:py-5 space-y-4"
         >
           {/* Step Action Bar (Bagian 1 - 6) */}
           {step <= 6 && (
@@ -6045,111 +6059,117 @@ export function LogbookWizardModal({
             <div className="space-y-4">
               {/* Card 1: Rekapitulasi Kelengkapan Logbook Pasien */}
               <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
-                <div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100">
-                  <div>
-                    <h4 className="text-[13px] font-bold text-slate-900">
-                      Rekapitulasi Kelengkapan Logbook Pasien:{' '}
-                      {selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}{' '}
-                      ({selectedMachine?.machineNumber || 'BED HD'})
+                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-slate-900">
+                      Rekapitulasi Kelengkapan Logbook
                     </h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Klik tombol Tinjau untuk memeriksa atau melengkapi indikator SPO dan data Bagian I - VII pasien ini sebelum pengajuan verifikasi.
+                    <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}
+                      {' · '}
+                      {selectedMachine?.machineNumber || 'BED HD'}
                     </p>
                   </div>
 
-                  <div className="text-xs font-bold text-slate-800 tabular-nums shrink-0">
-                    Total Pasien Ini: {doneSpoCount}/{totalSpoCount} (
+                  <span
+                    className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                      totalSpoCount > 0 && doneSpoCount === totalSpoCount
+                        ? 'text-emerald-700'
+                        : 'text-amber-700'
+                    }`}
+                  >
+                    {doneSpoCount}/{totalSpoCount} SPO (
                     {totalSpoCount > 0 ? Math.round((doneSpoCount / totalSpoCount) * 100) : 0}%)
-                  </div>
+                  </span>
                 </div>
 
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200/80 bg-slate-50/60 text-[11px] font-medium text-slate-500">
-                        <th className="px-5 py-2.5 font-medium">Bagian Logbook</th>
-                        <th className="px-4 py-2.5 font-medium">Cakupan Standar SPO / Data</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Capaian / Status</th>
-                        <th className="px-5 py-2.5 text-right font-medium">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {activeSections
-                        .filter((s) => s.num >= 1 && s.num <= 6 && s.visible !== false)
-                        .map((sec) => {
-                          const pts = activeSpoPoints.filter((p) => p.step === sec.num);
-                          const doneCount = pts.filter(
-                            (p) => spoChecklist[p.id] === 'DIKERJAKAN'
-                          ).length;
-                          const totalCount = pts.length;
-                          const pct =
-                            totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
-                          const allDone = totalCount > 0 && doneCount === totalCount;
+                <div className="divide-y divide-slate-100">
+                  {activeSections
+                    .filter((s) => s.num >= 1 && s.num <= 6 && s.visible !== false)
+                    .map((sec) => {
+                      const pts = activeSpoPoints.filter((p) => p.step === sec.num);
+                      const doneCount = pts.filter(
+                        (p) => spoChecklist[p.id] === 'DIKERJAKAN'
+                      ).length;
+                      const totalCount = pts.length;
+                      const pct =
+                        totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+                      const allDone = totalCount > 0 && doneCount === totalCount;
 
-                          return (
-                            <tr key={sec.num} className="hover:bg-slate-50/70 transition-colors">
-                              <td className="px-5 py-3 font-bold text-[#0e4e78] text-[11px] whitespace-nowrap">
-                                {sec.roman}
-                              </td>
-                              <td className="px-4 py-3 text-slate-700">{sec.scope}</td>
-                              <td
-                                className={`px-4 py-3 text-right font-mono text-[11px] font-bold tabular-nums whitespace-nowrap ${
-                                  allDone ? 'text-emerald-600' : 'text-amber-600'
-                                }`}
-                              >
-                                {doneCount}/{totalCount} SPO ({pct}%)
-                              </td>
-                              <td className="px-5 py-3 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setErrorMsg(null);
-                                    setStep(sec.num);
-                                  }}
-                                  className="text-[11px] font-semibold text-[#0e4e78] hover:underline"
-                                >
-                                  Tinjau
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      {(() => {
-                        const sec7 = activeSections.find((s) => s.num === 7);
-                        if (sec7 && sec7.visible === false) return null;
-                        return (
-                          <tr className="hover:bg-slate-50/70 transition-colors">
-                            <td className="px-5 py-3 font-bold text-[#0e4e78] text-[11px] whitespace-nowrap">
-                              {sec7?.roman || 'BAGIAN VII'}
-                            </td>
-                            <td className="px-4 py-3 text-slate-700">
-                              {sec7?.scope || 'Pemberian Transfusi Darah & Terapi EPO'}
-                            </td>
-                            <td className="px-4 py-3 text-right font-mono text-[11px] font-bold text-emerald-600 whitespace-nowrap">
-                              Transfusi:{' '}
-                              {transfusionGiven
-                                ? `${transfusionBagCount || '1'} kolf ${transfusionComponent.split(' ')[0]}`
-                                : 'Tidak'}{' '}
-                              · EPO:{' '}
-                              {epoGiven ? epoDose.trim() || epoPreparation || 'Ya' : 'Tidak'}
-                            </td>
-                            <td className="px-5 py-3 text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setErrorMsg(null);
-                                  setStep(7);
-                                }}
-                                className="text-[11px] font-semibold text-[#0e4e78] hover:underline"
-                              >
-                                Tinjau
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })()}
-                    </tbody>
-                  </table>
+                      return (
+                        <button
+                          key={sec.num}
+                          type="button"
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setStep(sec.num);
+                          }}
+                          className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50/80 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span className="w-[66px] shrink-0 text-[11px] font-bold text-[#0e4e78]">
+                              {sec.roman}
+                            </span>
+                            <span className="truncate text-xs text-slate-600">
+                              {sec.scope}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                                allDone ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
+                              {doneCount}/{totalCount} ({pct}%)
+                            </span>
+                            <span className="hidden sm:inline text-[11px] font-medium text-slate-400 group-hover:text-[#0e4e78] transition-colors">
+                              Tinjau
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#0e4e78] transition-colors" />
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                  {(() => {
+                    const sec7 = activeSections.find((s) => s.num === 7);
+                    if (sec7 && sec7.visible === false) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setStep(7);
+                        }}
+                        className="group w-full flex items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-slate-50/80 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <span className="w-[66px] shrink-0 text-[11px] font-bold text-[#0e4e78]">
+                            {sec7?.roman || 'BAGIAN VII'}
+                          </span>
+                          <span className="truncate text-xs text-slate-600">
+                            {sec7?.scope || 'Pemberian Transfusi Darah & Terapi EPO'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="max-w-[140px] sm:max-w-none truncate font-mono text-[11px] font-semibold text-emerald-700">
+                            Transfusi:{' '}
+                            {transfusionGiven
+                              ? `${transfusionBagCount || '1'} kolf ${transfusionComponent.split(' ')[0]}`
+                              : 'Tidak'}{' '}
+                            · EPO:{' '}
+                            {epoGiven ? epoDose.trim() || epoPreparation || 'Ya' : 'Tidak'}
+                          </span>
+                          <span className="hidden sm:inline text-[11px] font-medium text-slate-400 group-hover:text-[#0e4e78] transition-colors">
+                            Tinjau
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 text-slate-400 group-hover:text-[#0e4e78] transition-colors" />
+                        </div>
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -6439,14 +6459,14 @@ export function LogbookWizardModal({
         </div>
 
         {/* Bottom Sticky Footer Matching Mockup */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 sm:gap-3 border-t border-slate-200 bg-white px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-3 shrink-0">
           <div>
             {readOnly && verifierReview?.canEdit && (
               <button
                 type="button"
                 disabled={verifierReview.processing}
                 onClick={verifierReview.onSwitchToEdit}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-60"
+                className="inline-flex min-h-[42px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-60"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Ubah Data Logbook
@@ -6462,10 +6482,11 @@ export function LogbookWizardModal({
                 onClick={() => {
                   void handleSwitchStep(Math.max(1, step - 1));
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Sebelumnya
+                <span className="hidden sm:inline">Sebelumnya</span>
+                <span className="sm:hidden">Balik</span>
               </button>
             )}
 
@@ -6480,7 +6501,7 @@ export function LogbookWizardModal({
                   return (
                     <>
                       {!verAccess.allowed && verAccess.reason && (
-                        <span className="text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                        <span className="w-full sm:w-auto text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
                           {verAccess.reason}
                         </span>
                       )}
@@ -6488,7 +6509,7 @@ export function LogbookWizardModal({
                         <button
                           type="button"
                           onClick={() => setStep((s) => Math.min(8, s + 1))}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
+                          className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
                         >
                           Bagian {step + 1}
                           <ChevronRight className="h-4 w-4" />
@@ -6499,7 +6520,7 @@ export function LogbookWizardModal({
                         disabled={verifierReview.processing || !verAccess.allowed}
                         title={!verAccess.allowed ? verAccess.reason || undefined : undefined}
                         onClick={verifierReview.onRequestRevision}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <AlertTriangle className="h-4 w-4" />
                         Minta Revisi
@@ -6509,7 +6530,7 @@ export function LogbookWizardModal({
                         disabled={verifierReview.processing || !verAccess.allowed}
                         title={!verAccess.allowed ? verAccess.reason || undefined : undefined}
                         onClick={verifierReview.onApprove}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <CheckCircle2 className="h-4 w-4" />
                         Setujui &amp; Validasi
@@ -6521,7 +6542,7 @@ export function LogbookWizardModal({
                 <button
                   type="button"
                   onClick={() => setStep((s) => Math.min(8, s + 1))}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
+                  className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
                 >
                   Bagian {step + 1}
                   <ChevronRight className="h-4 w-4" />
@@ -6530,7 +6551,7 @@ export function LogbookWizardModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
+                  className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
                 >
                   Tutup Detail
                 </button>
@@ -6551,17 +6572,17 @@ export function LogbookWizardModal({
                           editingEntry?.verificationStatus === 'Revision' ? 'Revision' : 'Pending'
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Save className="h-4 w-4" />
-                      {saving ? 'Menyimpan Perubahan...' : 'Simpan Perubahan Logbook'}
+                      {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
                     </button>
 
                     {step < 8 && (
                       <button
                         type="button"
                         onClick={handleNextStep}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
+                        className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors"
                       >
                         Lanjut Bagian {step + 1}
                         <ChevronRight className="h-4 w-4" />
@@ -6592,14 +6613,14 @@ export function LogbookWizardModal({
                       onClick={() => {
                         void handleSave(getAutoDraftStatus());
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 sm:px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Save className="h-4 w-4 text-slate-500" />
                       {saving
                         ? 'Menyimpan...'
                         : getAutoDraftStatus() === 'Revision'
                         ? 'Simpan Revisi'
-                        : 'Simpan sebagai Draft'}
+                        : 'Simpan Draft'}
                     </button>
 
                     {step < 8 ? (
@@ -6609,14 +6630,14 @@ export function LogbookWizardModal({
                         onClick={() => {
                           void handleSwitchStep(Math.min(8, step + 1), { validateCurrent: true });
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors disabled:opacity-60"
+                        className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-[#0e4e78] px-3.5 sm:px-4 py-2 text-xs font-semibold text-white hover:bg-[#093b5c] transition-colors disabled:opacity-60"
                       >
                         <Save className="h-3.5 w-3.5 opacity-80" />
                         {saving
                           ? 'Menyimpan...'
                           : isRevisionLocked
-                          ? `Lanjut Bagian ${step + 1}`
-                          : `Simpan & Lanjut Bagian ${step + 1}`}
+                          ? `Bagian ${step + 1}`
+                          : `Simpan & Lanjut ${step + 1}`}
                         <ChevronRight className="h-4 w-4" />
                       </button>
                     ) : (
@@ -6629,7 +6650,7 @@ export function LogbookWizardModal({
                             : undefined
                         }
                         onClick={() => handleSave('Pending')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="inline-flex min-h-[42px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {step === 8 ? (
                           <Send className="h-4 w-4" />

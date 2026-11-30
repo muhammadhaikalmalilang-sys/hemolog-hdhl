@@ -746,38 +746,60 @@ export function DashboardPage({
               </p>
             </div>
           ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="pb-2.5 font-semibold">Tanggal</th>
-                    <th className="pb-2.5 font-semibold">Pasien</th>
-                    <th className="pb-2.5 font-semibold">Mesin</th>
-                    <th className="pb-2.5 font-semibold">Shift</th>
-                    <th className="pb-2.5 font-semibold">Perawat</th>
-                    <th className="pb-2.5 font-semibold text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {logbooks.slice(0, 6).map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 font-mono tabular-nums text-slate-700 whitespace-nowrap">
-                        {formatDateId(item.date)}
-                      </td>
-                      <td className="py-2.5 font-medium text-slate-900">{item.patientName}</td>
-                      <td className="py-2.5 font-mono text-slate-600">{item.machineNumber}</td>
-                      <td className="py-2.5">
-                        <ShiftBadge shift={item.shift} />
-                      </td>
-                      <td className="py-2.5 text-slate-600">{item.nurseName}</td>
-                      <td className="py-2.5 text-right">
-                        <VerificationBadge status={item.verificationStatus} />
-                      </td>
+            <>
+              <div className="mt-4 md:hidden divide-y divide-slate-100">
+                {logbooks.slice(0, 6).map((item) => (
+                  <div key={item.id} className="py-2.5 space-y-1.5 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">{item.patientName}</p>
+                        <p className="font-mono text-[11px] text-slate-500">
+                          {formatDateId(item.date)} · {item.machineNumber}
+                        </p>
+                      </div>
+                      <VerificationBadge status={item.verificationStatus} />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-600">
+                      <span className="truncate">Perawat: {item.nurseName}</span>
+                      <ShiftBadge shift={item.shift} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="pb-2.5 font-semibold">Tanggal</th>
+                      <th className="pb-2.5 font-semibold">Pasien</th>
+                      <th className="pb-2.5 font-semibold">Mesin</th>
+                      <th className="pb-2.5 font-semibold">Shift</th>
+                      <th className="pb-2.5 font-semibold">Perawat</th>
+                      <th className="pb-2.5 font-semibold text-right">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {logbooks.slice(0, 6).map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                          {formatDateId(item.date)}
+                        </td>
+                        <td className="py-2.5 font-medium text-slate-900">{item.patientName}</td>
+                        <td className="py-2.5 font-mono text-slate-600">{item.machineNumber}</td>
+                        <td className="py-2.5">
+                          <ShiftBadge shift={item.shift} />
+                        </td>
+                        <td className="py-2.5 text-slate-600">{item.nurseName}</td>
+                        <td className="py-2.5 text-right">
+                          <VerificationBadge status={item.verificationStatus} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>

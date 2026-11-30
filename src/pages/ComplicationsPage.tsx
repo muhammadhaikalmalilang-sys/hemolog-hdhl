@@ -759,96 +759,145 @@ export function ComplicationsPage({
             Tidak ada data komplikasi intra-HD yang sesuai dengan filter yang dipilih.
           </div>
         ) : (
-          <div className="max-h-[65vh] overflow-auto">
-            <table className="w-full border-collapse text-xs text-slate-800">
-              <thead className="sticky top-0 z-10">
-                <tr className="bg-[#1b4f6e] text-white text-[10px] uppercase tracking-wider">
-                  <th className="border border-[#2d6687] px-2.5 py-2 text-center w-10">No</th>
-                  <th className="border border-[#2d6687] px-2.5 py-2 text-left whitespace-nowrap">
-                    Tanggal / Shift
-                  </th>
-                  <th className="border border-[#2d6687] px-2 py-2 text-center whitespace-nowrap">
-                    Bed
-                  </th>
-                  <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[175px]">
-                    Nama Pasien / No. RM
-                  </th>
-                  <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[210px]">
-                    Komplikasi Intra-HD
-                  </th>
-                  <th className="border border-[#2d6687] px-2 py-2 text-center whitespace-nowrap">
-                    Jam
-                  </th>
-                  <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[230px]">
-                    Tindakan &amp; Advis Medis DPJP
-                  </th>
-                  <th className="border border-[#2d6687] px-2.5 py-2 text-left whitespace-nowrap">
-                    Perawat Pelaksana
-                  </th>
-                  <th className="border border-[#2d6687] px-2.5 py-2 text-center whitespace-nowrap">
-                    Status
-                  </th>
-                  <th className="border border-[#2d6687] px-2.5 py-2 text-center whitespace-nowrap">
-                    Aksi
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredEpisodes.map((ep, idx) => (
-                  <tr
-                    key={ep.id}
-                    className={`${
-                      idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'
-                    } hover:bg-sky-50/60 transition-colors`}
-                  >
-                    <td className="border border-slate-200 px-2.5 py-2 text-center font-mono font-semibold text-slate-700">
-                      {idx + 1}
-                    </td>
-                    <td className="border border-slate-200 px-2.5 py-2 whitespace-nowrap">
-                      <div className="font-mono font-semibold text-slate-900">
-                        {formatDateId(ep.entry.date)}
-                      </div>
-                      <div className="text-[10.5px] text-slate-500">Shift {ep.entry.shift}</div>
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2 text-center font-mono font-semibold whitespace-nowrap">
-                      {ep.bedMachine}
-                    </td>
-                    <td className="border border-slate-200 px-3 py-2">
-                      <div className="font-semibold text-slate-900">{ep.entry.patientName}</div>
-                      <div className="font-mono text-[10.5px] text-slate-500">
-                        {ep.entry.patientRm || '-'}
-                      </div>
-                    </td>
-                    <td className="border border-slate-200 px-3 py-2 font-semibold text-rose-700">
-                      {ep.detailText}
-                    </td>
-                    <td className="border border-slate-200 px-2 py-2 text-center font-mono font-semibold text-slate-800 whitespace-nowrap">
-                      {ep.time}
-                    </td>
-                    <td className="border border-slate-200 px-3 py-2 text-slate-800">
-                      {ep.advice}
-                    </td>
-                    <td className="border border-slate-200 px-2.5 py-2 whitespace-nowrap">
-                      <div className="font-medium text-slate-900">{ep.entry.nurseName}</div>
-                    </td>
-                    <td className="border border-slate-200 px-2.5 py-2 text-center whitespace-nowrap">
+          <>
+            {/* Mobile Clinical Card View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredEpisodes.map((ep, idx) => (
+                <div key={ep.id} className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 truncate">
+                        #{idx + 1} · {ep.entry.patientName}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-500">
+                        RM {ep.entry.patientRm || '-'} · {ep.bedMachine} · {formatDateId(ep.entry.date)}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 shrink-0">
                       <VerificationBadge status={ep.entry.verificationStatus} />
-                    </td>
-                    <td className="border border-slate-200 px-2.5 py-2 text-center whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setDetailEntryId(ep.entry.id)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <Eye className="h-3 w-3" />
-                        Detail
-                      </button>
-                    </td>
+                      <span className="font-mono text-[10.5px] font-semibold text-slate-600">
+                        Shift {ep.entry.shift} · {ep.time}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-rose-100 bg-rose-50/70 p-2.5 space-y-1">
+                    <p className="font-semibold text-rose-700">{ep.detailText}</p>
+                    <p className="text-[11px] text-slate-700">
+                      <span className="font-semibold text-slate-900">Tatalaksana / Advis: </span>
+                      {ep.advice}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-[11px] text-slate-500 truncate">
+                      Perawat: <strong className="text-slate-700">{ep.entry.nurseName}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailEntryId(ep.entry.id)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Detail
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block max-h-[65vh] overflow-auto">
+              <table className="w-full border-collapse text-xs text-slate-800">
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-[#1b4f6e] text-white text-[10px] uppercase tracking-wider">
+                    <th className="border border-[#2d6687] px-2.5 py-2 text-center w-10">No</th>
+                    <th className="border border-[#2d6687] px-2.5 py-2 text-left whitespace-nowrap">
+                      Tanggal / Shift
+                    </th>
+                    <th className="border border-[#2d6687] px-2 py-2 text-center whitespace-nowrap">
+                      Bed
+                    </th>
+                    <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[175px]">
+                      Nama Pasien / No. RM
+                    </th>
+                    <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[210px]">
+                      Komplikasi Intra-HD
+                    </th>
+                    <th className="border border-[#2d6687] px-2 py-2 text-center whitespace-nowrap">
+                      Jam
+                    </th>
+                    <th className="border border-[#2d6687] px-3 py-2 text-left min-w-[230px]">
+                      Tindakan &amp; Advis Medis DPJP
+                    </th>
+                    <th className="border border-[#2d6687] px-2.5 py-2 text-left whitespace-nowrap">
+                      Perawat Pelaksana
+                    </th>
+                    <th className="border border-[#2d6687] px-2.5 py-2 text-center whitespace-nowrap">
+                      Status
+                    </th>
+                    <th className="border border-[#2d6687] px-2.5 py-2 text-center whitespace-nowrap">
+                      Aksi
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filteredEpisodes.map((ep, idx) => (
+                    <tr
+                      key={ep.id}
+                      className={`${
+                        idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+                      } hover:bg-sky-50/60 transition-colors`}
+                    >
+                      <td className="border border-slate-200 px-2.5 py-2 text-center font-mono font-semibold text-slate-700">
+                        {idx + 1}
+                      </td>
+                      <td className="border border-slate-200 px-2.5 py-2 whitespace-nowrap">
+                        <div className="font-mono font-semibold text-slate-900">
+                          {formatDateId(ep.entry.date)}
+                        </div>
+                        <div className="text-[10.5px] text-slate-500">Shift {ep.entry.shift}</div>
+                      </td>
+                      <td className="border border-slate-200 px-2 py-2 text-center font-mono font-semibold whitespace-nowrap">
+                        {ep.bedMachine}
+                      </td>
+                      <td className="border border-slate-200 px-3 py-2">
+                        <div className="font-semibold text-slate-900">{ep.entry.patientName}</div>
+                        <div className="font-mono text-[10.5px] text-slate-500">
+                          {ep.entry.patientRm || '-'}
+                        </div>
+                      </td>
+                      <td className="border border-slate-200 px-3 py-2 font-semibold text-rose-700">
+                        {ep.detailText}
+                      </td>
+                      <td className="border border-slate-200 px-2 py-2 text-center font-mono font-semibold text-slate-800 whitespace-nowrap">
+                        {ep.time}
+                      </td>
+                      <td className="border border-slate-200 px-3 py-2 text-slate-800">
+                        {ep.advice}
+                      </td>
+                      <td className="border border-slate-200 px-2.5 py-2 whitespace-nowrap">
+                        <div className="font-medium text-slate-900">{ep.entry.nurseName}</div>
+                      </td>
+                      <td className="border border-slate-200 px-2.5 py-2 text-center whitespace-nowrap">
+                        <VerificationBadge status={ep.entry.verificationStatus} />
+                      </td>
+                      <td className="border border-slate-200 px-2.5 py-2 text-center whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setDetailEntryId(ep.entry.id)}
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[10.5px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Eye className="h-3 w-3" />
+                          Detail
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

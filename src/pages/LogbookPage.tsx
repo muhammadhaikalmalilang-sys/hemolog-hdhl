@@ -1624,66 +1624,118 @@ export function LogbookPage({
             {actionCategories.length === 0 ? (
               <p className="mt-4 text-xs text-slate-500">Belum ada kategori tindakan terdaftar.</p>
             ) : (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="pb-2.5 font-semibold">Kode</th>
-                      <th className="pb-2.5 font-semibold">Nama Kategori</th>
-                      <th className="pb-2.5 font-semibold">Deskripsi</th>
-                      <th className="pb-2.5 font-semibold">Status</th>
-                      <th className="pb-2.5 font-semibold text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {actionCategories.map((cat) => (
-                      <tr key={cat.id} className="hover:bg-slate-50">
-                        <td className="py-3 font-mono font-semibold text-slate-800">{cat.code}</td>
-                        <td className="py-3 font-medium text-slate-900">{cat.name}</td>
-                        <td className="py-3 text-slate-600 max-w-xs">{cat.description || '-'}</td>
-                        <td className="py-3">
-                          <button
-                            type="button"
-                            onClick={() => toggleCategoryActive(cat)}
-                            className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                              cat.isActive
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                : 'border-slate-200 bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {cat.isActive ? 'Aktif' : 'Nonaktif'}
-                          </button>
-                        </td>
-                        <td className="py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingCat(cat);
-                                setCatName(cat.name);
-                                setCatCode(cat.code);
-                                setCatDesc(cat.description || '');
-                              }}
-                              className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                              title="Edit"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteCategory(cat.id)}
-                              className="rounded p-1.5 text-rose-500 hover:bg-rose-50"
-                              title="Hapus"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
+              <>
+                <div className="mt-4 md:hidden divide-y divide-slate-100">
+                  {actionCategories.map((cat) => (
+                    <div key={cat.id} className="py-3 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-mono text-[11px] font-bold text-[#0B5A8E]">{cat.code}</span>
+                          <p className="font-semibold text-slate-900">{cat.name}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleCategoryActive(cat)}
+                          className={`min-h-[34px] rounded-md border px-2.5 py-1 text-[11px] font-medium shrink-0 ${
+                            cat.isActive
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                              : 'border-slate-200 bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {cat.isActive ? 'Aktif' : 'Nonaktif'}
+                        </button>
+                      </div>
+                      {cat.description && (
+                        <p className="text-slate-600 leading-relaxed">{cat.description}</p>
+                      )}
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCat(cat);
+                            setCatName(cat.name);
+                            setCatCode(cat.code);
+                            setCatDesc(cat.description || '');
+                          }}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCategory(cat.id)}
+                          className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="pb-2.5 font-semibold">Kode</th>
+                        <th className="pb-2.5 font-semibold">Nama Kategori</th>
+                        <th className="pb-2.5 font-semibold">Deskripsi</th>
+                        <th className="pb-2.5 font-semibold">Status</th>
+                        <th className="pb-2.5 font-semibold text-right">Aksi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {actionCategories.map((cat) => (
+                        <tr key={cat.id} className="hover:bg-slate-50">
+                          <td className="py-3 font-mono font-semibold text-slate-800">{cat.code}</td>
+                          <td className="py-3 font-medium text-slate-900">{cat.name}</td>
+                          <td className="py-3 text-slate-600 max-w-xs">{cat.description || '-'}</td>
+                          <td className="py-3">
+                            <button
+                              type="button"
+                              onClick={() => toggleCategoryActive(cat)}
+                              className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                cat.isActive
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {cat.isActive ? 'Aktif' : 'Nonaktif'}
+                            </button>
+                          </td>
+                          <td className="py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCat(cat);
+                                  setCatName(cat.name);
+                                  setCatCode(cat.code);
+                                  setCatDesc(cat.description || '');
+                                }}
+                                className="rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                title="Edit"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deleteCategory(cat.id)}
+                                className="rounded p-1.5 text-rose-500 hover:bg-rose-50"
+                                title="Hapus"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -2495,138 +2547,257 @@ export function LogbookPage({
                       : 'Belum ada catatan logbook tersimpan pada periode / filter ini.'}
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                        <tr>
-                          <th className="px-4 py-3 font-semibold">Tanggal / Jam</th>
-                          <th className="px-4 py-3 font-semibold">Pasien (RM)</th>
-                          <th className="px-4 py-3 font-semibold">Tindakan &amp; Mesin</th>
-                          <th className="px-4 py-3 font-semibold">Pre / Post HD</th>
-                          <th className="px-4 py-3 font-semibold">Perawat &amp; Shift</th>
-                          <th className="px-4 py-3 font-semibold">Status</th>
-                          <th className="px-4 py-3 font-semibold text-right">Aksi</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredLogbooks.map((item) => {
-                          const isOwner = item.nurseId === userProfile?.uid;
-                          const itemRevExpired =
-                            item.verificationStatus === 'Revision' &&
-                            getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
-                              .revisionExpired;
-                          const canNurseEdit =
-                            isOwner &&
-                            (item.verificationStatus === 'Draft' ||
-                              (item.verificationStatus === 'Revision' && !itemRevExpired));
-                          const isLocked =
-                            isOwner &&
-                            (item.verificationStatus === 'Pending' ||
-                              item.verificationStatus === 'Approved' ||
-                              itemRevExpired);
-                          const canDelete =
-                            isAdminMaster ||
-                            (isOwner && item.verificationStatus === 'Draft');
+                  <>
+                    {/* Mobile Card View */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {filteredLogbooks.map((item) => {
+                        const isOwner = item.nurseId === userProfile?.uid;
+                        const itemRevExpired =
+                          item.verificationStatus === 'Revision' &&
+                          getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
+                            .revisionExpired;
+                        const canNurseEdit =
+                          isOwner &&
+                          (item.verificationStatus === 'Draft' ||
+                            (item.verificationStatus === 'Revision' && !itemRevExpired));
+                        const isLocked =
+                          isOwner &&
+                          (item.verificationStatus === 'Pending' ||
+                            item.verificationStatus === 'Approved' ||
+                            itemRevExpired);
+                        const canDelete =
+                          isAdminMaster ||
+                          (isOwner && item.verificationStatus === 'Draft');
 
-                          return (
-                            <tr key={item.id} className="hover:bg-slate-50/80">
-                              <td className="px-4 py-3 whitespace-nowrap">
-                                <div className="font-mono font-semibold text-slate-900 tabular-nums">
-                                  {formatDateId(item.date)}
-                                </div>
-                                <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                                  {item.startTime} – {item.endTime}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="font-semibold text-slate-900">{item.patientName}</div>
-                                <div className="font-mono text-[11px] text-slate-500">
-                                  {item.patientRm} · {item.vascularAccess}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="font-medium text-slate-800">{item.actionCategory}</div>
-                                <div className="font-mono text-[11px] text-slate-500">
-                                  {item.machineNumber} · DPJP: {item.doctorName}
-                                </div>
-                                {item.dutyDoctorName && (
-                                  <div className="font-mono text-[11px] text-slate-500">
-                                    Jaga: {item.dutyDoctorName}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-slate-700 whitespace-nowrap">
-                                <div>
-                                  BB: {item.preWeight} &rarr; {item.postWeight} kg
-                                </div>
-                                <div>
-                                  TD: {item.preBp || '-'} &rarr; {item.postBp || '-'} · UF: {item.ufAchieved} ml
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <div className="font-medium text-slate-800">{item.nurseName}</div>
-                                <div className="mt-1">
-                                  <ShiftBadge shift={item.shift} />
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
+                        return (
+                          <div key={item.id} className="p-3.5 space-y-2.5 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-900 truncate">
+                                  {item.patientName}
+                                </p>
+                                <p className="font-mono text-[11px] text-slate-500">
+                                  RM {item.patientRm} · {item.vascularAccess}
+                                </p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
                                 <VerificationBadge status={item.verificationStatus} />
-                                {item.targetVerifierName && item.verificationStatus === 'Pending' && (
-                                  <div className="mt-1 text-[10px] text-slate-500">
-                                    Ke: {item.targetVerifierName}
+                                <ShiftBadge shift={item.shift} />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-700">
+                              <div>
+                                <span className="text-slate-400 block text-[10px]">Tanggal & Jam</span>
+                                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                                  {formatDateId(item.date)} ({item.startTime}–{item.endTime})
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block text-[10px]">Mesin / Tindakan</span>
+                                <span className="font-semibold text-slate-900">
+                                  {item.machineNumber} · {item.actionCategory}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block text-[10px]">BB & UF Tercapai</span>
+                                <span className="font-mono tabular-nums">
+                                  {item.preWeight}→{item.postWeight} kg · {item.ufAchieved} ml
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block text-[10px]">Tekanan Darah</span>
+                                <span className="font-mono tabular-nums">
+                                  {item.preBp || '-'} → {item.postBp || '-'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                              <span className="truncate">
+                                Perawat: <strong className="text-slate-700">{item.nurseName}</strong>
+                              </span>
+                              {item.targetVerifierName && item.verificationStatus === 'Pending' && (
+                                <span className="truncate">Ke: {item.targetVerifierName}</span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setDetailEntryId(item.id)}
+                                className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                                Detail
+                              </button>
+                              {canNurseEdit && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(item)}
+                                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                  {item.verificationStatus === 'Draft' ? 'Lanjutkan' : 'Revisi'}
+                                </button>
+                              )}
+                              {isLocked && !isAdminMaster && (
+                                <span className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] text-slate-400">
+                                  <Lock className="h-3.5 w-3.5" />
+                                  Terkunci
+                                </span>
+                              )}
+                              {canDelete && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTargetId(item.id)}
+                                  className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-rose-600 hover:bg-rose-100"
+                                  title="Hapus Logbook"
+                                  aria-label="Hapus Logbook"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Table View */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                          <tr>
+                            <th className="px-4 py-3 font-semibold">Tanggal / Jam</th>
+                            <th className="px-4 py-3 font-semibold">Pasien (RM)</th>
+                            <th className="px-4 py-3 font-semibold">Tindakan &amp; Mesin</th>
+                            <th className="px-4 py-3 font-semibold">Pre / Post HD</th>
+                            <th className="px-4 py-3 font-semibold">Perawat &amp; Shift</th>
+                            <th className="px-4 py-3 font-semibold">Status</th>
+                            <th className="px-4 py-3 font-semibold text-right">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredLogbooks.map((item) => {
+                            const isOwner = item.nurseId === userProfile?.uid;
+                            const itemRevExpired =
+                              item.verificationStatus === 'Revision' &&
+                              getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
+                                .revisionExpired;
+                            const canNurseEdit =
+                              isOwner &&
+                              (item.verificationStatus === 'Draft' ||
+                                (item.verificationStatus === 'Revision' && !itemRevExpired));
+                            const isLocked =
+                              isOwner &&
+                              (item.verificationStatus === 'Pending' ||
+                                item.verificationStatus === 'Approved' ||
+                                itemRevExpired);
+                            const canDelete =
+                              isAdminMaster ||
+                              (isOwner && item.verificationStatus === 'Draft');
+
+                            return (
+                              <tr key={item.id} className="hover:bg-slate-50/80">
+                                <td className="px-4 py-3 whitespace-nowrap">
+                                  <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                                    {formatDateId(item.date)}
                                   </div>
-                                )}
-                              </td>
-                              <td className="px-4 py-3 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setDetailEntryId(item.id)}
-                                    className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-                                    title="Detail Lengkap 8 Bagian"
-                                  >
-                                    <Eye className="h-4 w-4" />
-                                  </button>
-                                  {canNurseEdit && (
+                                  <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                    {item.startTime} – {item.endTime}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="font-semibold text-slate-900">{item.patientName}</div>
+                                  <div className="font-mono text-[11px] text-slate-500">
+                                    {item.patientRm} · {item.vascularAccess}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="font-medium text-slate-800">{item.actionCategory}</div>
+                                  <div className="font-mono text-[11px] text-slate-500">
+                                    {item.machineNumber} · DPJP: {item.doctorName}
+                                  </div>
+                                  {item.dutyDoctorName && (
+                                    <div className="font-mono text-[11px] text-slate-500">
+                                      Jaga: {item.dutyDoctorName}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-slate-700 whitespace-nowrap">
+                                  <div>
+                                    BB: {item.preWeight} &rarr; {item.postWeight} kg
+                                  </div>
+                                  <div>
+                                    TD: {item.preBp || '-'} &rarr; {item.postBp || '-'} · UF: {item.ufAchieved} ml
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <div className="font-medium text-slate-800">{item.nurseName}</div>
+                                  <div className="mt-1">
+                                    <ShiftBadge shift={item.shift} />
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <VerificationBadge status={item.verificationStatus} />
+                                  {item.targetVerifierName && item.verificationStatus === 'Pending' && (
+                                    <div className="mt-1 text-[10px] text-slate-500">
+                                      Ke: {item.targetVerifierName}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1">
                                     <button
                                       type="button"
-                                      onClick={() => openEditModal(item)}
-                                      className="rounded-md p-1.5 text-sky-600 hover:bg-sky-50"
-                                      title={
-                                        item.verificationStatus === 'Draft'
-                                          ? 'Lanjutkan Draft'
-                                          : 'Perbaiki Revisi'
-                                      }
+                                      onClick={() => setDetailEntryId(item.id)}
+                                      className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                                      title="Detail Lengkap 8 Bagian"
                                     >
-                                      <Pencil className="h-4 w-4" />
+                                      <Eye className="h-4 w-4" />
                                     </button>
-                                  )}
-                                  {isLocked && !isAdminMaster && (
-                                    <span
-                                      className="inline-flex rounded-md p-1.5 text-slate-300"
-                                      title="Terkunci setelah diajukan verifikasi"
-                                    >
-                                      <Lock className="h-3.5 w-3.5" />
-                                    </span>
-                                  )}
-                                  {canDelete && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setDeleteTargetId(item.id)}
-                                      className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
-                                      title="Hapus Logbook"
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                    {canNurseEdit && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditModal(item)}
+                                        className="rounded-md p-1.5 text-sky-600 hover:bg-sky-50"
+                                        title={
+                                          item.verificationStatus === 'Draft'
+                                            ? 'Lanjutkan Draft'
+                                            : 'Perbaiki Revisi'
+                                        }
+                                      >
+                                        <Pencil className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                    {isLocked && !isAdminMaster && (
+                                      <span
+                                        className="inline-flex rounded-md p-1.5 text-slate-300"
+                                        title="Terkunci setelah diajukan verifikasi"
+                                      >
+                                        <Lock className="h-3.5 w-3.5" />
+                                      </span>
+                                    )}
+                                    {canDelete && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setDeleteTargetId(item.id)}
+                                        className="rounded-md p-1.5 text-rose-600 hover:bg-rose-50"
+                                        title="Hapus Logbook"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             </>

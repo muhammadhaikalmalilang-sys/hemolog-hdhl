@@ -307,7 +307,105 @@ export function AccountsPage({ users }: AccountsPageProps) {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-slate-100">
+          {filtered.map((u) => {
+            const isSelf = u.uid === userProfile?.uid;
+            const isBootstrapAdmin = isBootstrapAdminEmail(u.email);
+            return (
+              <div key={u.uid} className="p-3.5 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">
+                      {u.fullName} {isSelf && <span className="text-teal-700">(Anda)</span>}
+                    </p>
+                    <p className="text-[11px] text-slate-500 truncate">{u.email}</p>
+                    <p className="font-mono text-[11px] text-slate-500 mt-0.5">NIP: {u.nip}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <RoleBadge role={u.role} />
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                        u.isActive
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-rose-200 bg-rose-50 text-rose-700'
+                      }`}
+                    >
+                      {u.isActive ? 'Aktif' : 'Diblokir'}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                    Ubah Role
+                  </label>
+                  <select
+                    aria-label={`Ubah role ${u.fullName}`}
+                    value={u.role}
+                    disabled={isSelf}
+                    onChange={(e) => handleChangeRole(u, e.target.value as UserRole)}
+                    className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-teal-600 focus:outline-none disabled:opacity-50"
+                  >
+                    {USER_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSelf || isBootstrapAdmin}
+                    onClick={() => handleOpenPasswordModal(u)}
+                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    Password
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSelf}
+                    onClick={() => handleToggleActive(u)}
+                    className={`inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg border px-2.5 text-xs font-semibold disabled:opacity-40 ${
+                      u.isActive
+                        ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    }`}
+                  >
+                    {u.isActive ? (
+                      <>
+                        <Ban className="h-3.5 w-3.5" />
+                        Blokir
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="h-3.5 w-3.5" />
+                        Aktifkan
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSelf || isBootstrapAdmin}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteErrorCode(null);
+                      setDeleteTargetUid(u.uid);
+                    }}
+                    className="inline-flex min-h-[38px] min-w-[40px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-rose-700 hover:bg-rose-100 disabled:opacity-40"
+                    aria-label={`Hapus ${u.fullName}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
               <tr>

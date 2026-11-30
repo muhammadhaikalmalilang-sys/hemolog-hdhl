@@ -880,7 +880,43 @@ export const QuotaPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-slate-100">
+              {snapshot.tables.map((row) => {
+                const sharePct =
+                  snapshot.databaseBytes > 0
+                    ? (row.totalBytes / snapshot.databaseBytes) * 100
+                    : 0;
+                const isLogbook = row.tableName === 'logbook';
+                return (
+                  <div
+                    key={row.tableName}
+                    className={`p-3.5 space-y-1.5 text-xs ${isLogbook ? 'bg-[#0B5A8E]/[0.03]' : ''}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">{row.label}</p>
+                        <p className="font-mono text-[10.5px] text-slate-500">public.{row.tableName}</p>
+                      </div>
+                      <span className="font-mono font-bold text-slate-900 tabular-nums shrink-0">
+                        {formatBytes(row.totalBytes)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-600 tabular-nums">
+                      <span>{formatInt(row.rowCount)} baris</span>
+                      <span>
+                        {sharePct.toLocaleString('id-ID', {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}
+                        %
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-xs">
                 <thead className="bg-slate-50">
                   <tr>

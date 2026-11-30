@@ -99,9 +99,9 @@ export function DialysisChart({
       </div>
 
       {/* Chart Canvas with Y-Axis & 12 Month Columns */}
-      <div className="mt-6 overflow-x-auto">
-        <div className="min-w-[640px]">
-          <div className="flex items-stretch gap-3">
+      <div className="mt-5 sm:mt-6 overflow-x-auto">
+        <div className="min-w-[480px] sm:min-w-[640px]">
+          <div className="flex items-stretch gap-2 sm:gap-3">
             {/* Y-Axis Labels */}
             <div className="flex h-64 w-7 shrink-0 flex-col justify-between pb-7 pt-7 text-right font-mono text-[11px] text-slate-500 tabular-nums">
               {yTicks.map((tick) => (

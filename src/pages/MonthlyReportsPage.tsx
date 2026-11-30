@@ -1384,7 +1384,103 @@ export function MonthlyReportsPage({
             </p>
           </div>
 
-          <div className="f4-scroll-wrap max-h-[70vh] overflow-auto">
+          {/* Mobile Nurse Recap Cards */}
+          <div className="md:hidden no-print divide-y divide-slate-100">
+            {allNursesRecap.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                Belum ada data perawat pada direktori unit.
+              </div>
+            ) : (
+              allNursesRecap.map((nurse, idx) => {
+                const hasScore = nurse.maxGrandTotal > 0;
+                const canOpenNurseMatrix = !isNurseOnly || nurse.uid === userProfile.uid;
+                return (
+                  <div key={nurse.uid} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold uppercase text-slate-900 truncate">
+                          #{idx + 1} · {nurse.fullName}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-500">
+                          NIP {nurse.nip || '-'} · {nurse.roleLabel}
+                        </p>
+                      </div>
+                      {hasScore && (
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
+                            nurse.pct >= 90
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : nurse.pct >= 75
+                              ? 'bg-sky-50 text-[#0B5A8E]'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}
+                        >
+                          {nurse.pct}%
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-2.5 text-[11px]">
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Hari Sah</span>
+                        <span className="font-mono font-semibold text-slate-900">{nurse.activeDays} Hr</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Pasien</span>
+                        <span className="font-mono font-semibold text-slate-900">{nurse.patientCount} Px</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400">Nilai SPO</span>
+                        <span className="font-mono font-semibold text-slate-900">
+                          {hasScore ? `${nurse.grandTotal}/${nurse.maxGrandTotal}` : '-'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        {nurse.approvalStatus === 'Sah Final' ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                            <ShieldCheck className="h-3 w-3" />
+                            Sah Final
+                          </span>
+                        ) : nurse.approvalStatus === 'Menunggu Ka. Ruang' ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0B5A8E]">
+                            <Clock className="h-3 w-3" />
+                            Menunggu Ka. Ruang
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-slate-400">
+                            Belum Disahkan
+                          </span>
+                        )}
+                      </div>
+                      {canOpenNurseMatrix ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedNurseId(nurse.uid);
+                            setViewMode('matrix');
+                          }}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#164b75] px-3 text-xs font-semibold text-white hover:bg-[#0f3858]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Buka Matriks
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                          <Lock className="h-3 w-3" />
+                          Terkunci
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden md:block f4-scroll-wrap max-h-[70vh] overflow-auto">
             <table className="w-full border-collapse text-xs text-slate-800">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-[#164b75] text-white text-[11px] uppercase tracking-wider">
@@ -2023,87 +2119,144 @@ export function MonthlyReportsPage({
             untuk {selectedNurse.fullName} pada bulan {formatMonthLabel(monthKey)}.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Tanggal</th>
-                  <th className="px-4 py-2.5 font-semibold">Shift</th>
-                  <th className="px-4 py-2.5 font-semibold">Pasien (No. RM)</th>
-                  <th className="px-4 py-2.5 font-semibold">Mesin &amp; Kategori</th>
-                  <th className="px-4 py-2.5 font-semibold text-center">Capaian SPO</th>
-                  <th className="px-4 py-2.5 font-semibold">Diverifikasi Oleh</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
-                  <th className="px-4 py-2.5 font-semibold text-right">Detail</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {verifiedLogs.map((entry) => {
-                  const doneCount = allSpoItemIds.filter((id) =>
-                    isSpoPointDone(entry, id)
-                  ).length;
-                  const vascPerformerId = getVascularPerformerId(entry, staffByNameMap);
-                  const vascPerformerName =
-                    entry.wizardDetails?.section3?.vascularNurseName || entry.nurseName;
-                  const accessedByOther =
-                    isSpoPointDone(entry, '3.6') && vascPerformerId !== entry.nurseId;
-                  return (
-                    <tr key={entry.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-2.5 font-mono tabular-nums text-slate-800 whitespace-nowrap">
-                        {formatDateId(entry.date)}
-                      </td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">
-                        <ShiftBadge shift={entry.shift} />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="font-semibold text-slate-900">{entry.patientName}</div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          {entry.patientRm}
-                        </div>
-                        {accessedByOther && (
-                          <div className="mt-0.5 text-[11px] font-medium text-amber-700">
-                            Akses vaskular (3.6) dilakukan oleh: {vascPerformerName}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-slate-700">
-                        <div>{entry.actionCategory}</div>
-                        <div className="font-mono text-[11px] text-slate-500">
-                          {entry.machineNumber} · {entry.startTime}–{entry.endTime}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-center font-mono font-semibold text-[#0B5A8E] tabular-nums">
-                        {doneCount} / {allSpoItemIds.length}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-slate-900">
-                          {entry.verifiedByName || 'PJ Shift / Kepala Ruang'}
-                        </div>
-                        {entry.verificationNote && (
-                          <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
-                            {entry.verificationNote}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5">
+          <>
+            <div className="md:hidden divide-y divide-slate-100">
+              {verifiedLogs.map((entry) => {
+                const doneCount = allSpoItemIds.filter((id) =>
+                  isSpoPointDone(entry, id)
+                ).length;
+                const vascPerformerId = getVascularPerformerId(entry, staffByNameMap);
+                const vascPerformerName =
+                  entry.wizardDetails?.section3?.vascularNurseName || entry.nurseName;
+                const accessedByOther =
+                  isSpoPointDone(entry, '3.6') && vascPerformerId !== entry.nurseId;
+                return (
+                  <div key={entry.id} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 truncate">{entry.patientName}</p>
+                        <p className="font-mono text-[11px] text-slate-500">
+                          RM {entry.patientRm} · {formatDateId(entry.date)}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
                         <VerificationBadge status={entry.verificationStatus} />
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setDetailEntryId(entry.id)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Detail
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <ShiftBadge shift={entry.shift} />
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-700 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>
+                          {entry.machineNumber} · {entry.actionCategory}
+                        </span>
+                        <span className="font-mono font-bold text-[#0B5A8E]">
+                          SPO {doneCount}/{allSpoItemIds.length}
+                        </span>
+                      </div>
+                      <div className="text-slate-500">
+                        Verifikator: {entry.verifiedByName || 'PJ Shift / Kepala Ruang'}
+                      </div>
+                      {accessedByOther && (
+                        <div className="font-medium text-amber-700">
+                          Akses vaskular (3.6): {vascPerformerName}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailEntryId(entry.id)}
+                      className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Lihat Detail
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2.5 font-semibold">Tanggal</th>
+                    <th className="px-4 py-2.5 font-semibold">Shift</th>
+                    <th className="px-4 py-2.5 font-semibold">Pasien (No. RM)</th>
+                    <th className="px-4 py-2.5 font-semibold">Mesin &amp; Kategori</th>
+                    <th className="px-4 py-2.5 font-semibold text-center">Capaian SPO</th>
+                    <th className="px-4 py-2.5 font-semibold">Diverifikasi Oleh</th>
+                    <th className="px-4 py-2.5 font-semibold">Status</th>
+                    <th className="px-4 py-2.5 font-semibold text-right">Detail</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {verifiedLogs.map((entry) => {
+                    const doneCount = allSpoItemIds.filter((id) =>
+                      isSpoPointDone(entry, id)
+                    ).length;
+                    const vascPerformerId = getVascularPerformerId(entry, staffByNameMap);
+                    const vascPerformerName =
+                      entry.wizardDetails?.section3?.vascularNurseName || entry.nurseName;
+                    const accessedByOther =
+                      isSpoPointDone(entry, '3.6') && vascPerformerId !== entry.nurseId;
+                    return (
+                      <tr key={entry.id} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                          {formatDateId(entry.date)}
+                        </td>
+                        <td className="px-4 py-2.5 whitespace-nowrap">
+                          <ShiftBadge shift={entry.shift} />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-slate-900">{entry.patientName}</div>
+                          <div className="font-mono text-[11px] text-slate-500">
+                            {entry.patientRm}
+                          </div>
+                          {accessedByOther && (
+                            <div className="mt-0.5 text-[11px] font-medium text-amber-700">
+                              Akses vaskular (3.6) dilakukan oleh: {vascPerformerName}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-700">
+                          <div>{entry.actionCategory}</div>
+                          <div className="font-mono text-[11px] text-slate-500">
+                            {entry.machineNumber} · {entry.startTime}–{entry.endTime}
+                          </div>
+                        </td>
+                        <td className="px-4 py-2.5 text-center font-mono font-semibold text-[#0B5A8E] tabular-nums">
+                          {doneCount} / {allSpoItemIds.length}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="font-medium text-slate-900">
+                            {entry.verifiedByName || 'PJ Shift / Kepala Ruang'}
+                          </div>
+                          {entry.verificationNote && (
+                            <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                              {entry.verificationNote}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <VerificationBadge status={entry.verificationStatus} />
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setDetailEntryId(entry.id)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Detail
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
 
         {crossNurseVascularLogs.length > 0 && (

@@ -878,7 +878,80 @@ export function SchedulesPage({
                   : 'Ditetapkan oleh Kepala Ruang / Administrator'}
               </span>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile PJ Shift Schedule Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {days.map((d) => {
+                const dayName = getDayNameId(d);
+                return (
+                  <div key={d} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatDateId(d)}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">{dayName}</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {(['Pagi', 'Siang', 'Malam'] as ShiftType[]).map((sh) => {
+                        const entry = pjAssignmentMap.get(`${d}_${sh}`);
+                        return (
+                          <div key={sh} className="flex items-center justify-between gap-2">
+                            <span className="w-12 shrink-0 text-[11px] font-semibold text-slate-500">
+                              {sh}
+                            </span>
+                            {entry ? (
+                              <div className="flex flex-1 items-stretch gap-1 min-w-0">
+                                <button
+                                  type="button"
+                                  disabled={!canManagePjAssignment}
+                                  onClick={() => {
+                                    if (!canManagePjAssignment) return;
+                                    setPjDate(d);
+                                    setPjShift(sh);
+                                    setPjNurseId(entry.pjNurseId);
+                                    setPjNotes(entry.notes || '');
+                                  }}
+                                  className="flex-1 min-w-0 text-left rounded-lg border border-teal-200 bg-teal-50/70 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <div className="font-semibold text-slate-900 truncate">
+                                    {entry.pjNurseName}
+                                  </div>
+                                </button>
+                                {canManagePjAssignment && (
+                                  <button
+                                    type="button"
+                                    disabled={deletingPjId === entry.id}
+                                    onClick={() => handleDeletePjAssignment(entry)}
+                                    className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                                    aria-label={`Hapus ${entry.pjNurseName}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!canManagePjAssignment}
+                                onClick={() => {
+                                  if (!canManagePjAssignment) return;
+                                  setPjDate(d);
+                                  setPjShift(sh);
+                                }}
+                                className="flex-1 text-left rounded-lg border border-dashed border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-400"
+                              >
+                                {canManagePjAssignment ? '+ Tetapkan PJ Shift' : 'Belum ditetapkan'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                   <tr>
@@ -1104,7 +1177,71 @@ export function SchedulesPage({
                   : 'Ditetapkan oleh Administrator Unit Hemodialisa'}
               </span>
             </div>
-            <div className="overflow-x-auto">
+            {/* Mobile Doctor Schedule Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {days.map((d) => {
+                const dayName = getDayNameId(d);
+                return (
+                  <div key={d} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-900 tabular-nums">
+                        {formatDateId(d)}
+                      </span>
+                      <span className="text-[11px] font-medium text-slate-500">{dayName}</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5">
+                      {(['Pagi', 'Siang', 'Malam'] as ShiftType[]).map((sh) => {
+                        const entry = doctorScheduleMap.get(`${d}_${sh}`);
+                        return (
+                          <div key={sh} className="flex items-center justify-between gap-2">
+                            <span className="w-12 shrink-0 text-[11px] font-semibold text-slate-500">
+                              {sh}
+                            </span>
+                            {entry ? (
+                              <button
+                                type="button"
+                                disabled={!isAdmin}
+                                onClick={() => {
+                                  if (!isAdmin) return;
+                                  setDocDate(d);
+                                  setDocShift(sh);
+                                  setDocDpjpId(entry.dpjpDoctorId);
+                                  setDocDutyId(entry.dutyDoctorId);
+                                  setDocNotes(entry.notes || '');
+                                }}
+                                className="flex-1 min-w-0 text-left rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="font-semibold text-slate-900 truncate">
+                                  DPJP: {entry.dpjpDoctorName}
+                                </div>
+                                <div className="text-slate-600 truncate">
+                                  Jaga: {entry.dutyDoctorName}
+                                </div>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!isAdmin}
+                                onClick={() => {
+                                  if (!isAdmin) return;
+                                  setDocDate(d);
+                                  setDocShift(sh);
+                                }}
+                                className="flex-1 text-left rounded-lg border border-dashed border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-400"
+                              >
+                                {isAdmin ? '+ Atur Dokter' : 'Belum diatur'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
                   <tr>
@@ -1271,41 +1408,65 @@ export function SchedulesPage({
                   Belum ada jadwal dinas yang diinputkan Administrator untuk bulan {formatMonthLabel(monthKey)}.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
-                      <tr>
-                        <th className="px-4 py-3 font-semibold">Tanggal</th>
-                        <th className="px-4 py-3 font-semibold">Shift</th>
-                        <th className="px-4 py-3 font-semibold">Catatan</th>
-                        <th className="px-4 py-3 font-semibold text-right">Status Validasi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {monthSchedules
-                        .sort((a, b) => a.date.localeCompare(b.date))
-                        .map((s) => (
-                          <tr key={s.id} className="hover:bg-slate-50">
-                            <td className="px-4 py-3 font-mono font-semibold text-slate-900 tabular-nums">
+                <>
+                  <div className="md:hidden divide-y divide-slate-100">
+                    {monthSchedules
+                      .sort((a, b) => a.date.localeCompare(b.date))
+                      .map((s) => (
+                        <div key={s.id} className="p-3.5 space-y-1.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-slate-900 tabular-nums">
                               {formatDateId(s.date)}
-                            </td>
-                            <td className="px-4 py-3">
+                            </span>
+                            <div className="flex items-center gap-1.5">
                               <ShiftBadge shift={s.shift} />
-                            </td>
-                            <td className="px-4 py-3 text-slate-600">{s.notes || '-'}</td>
-                            <td className="px-4 py-3 text-right">
                               <ValidationBadge status={s.validationStatus} />
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
+                            </div>
+                          </div>
+                          {s.notes && <p className="text-[11px] text-slate-600">{s.notes}</p>}
+                        </div>
+                      ))}
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3 font-semibold">Tanggal</th>
+                          <th className="px-4 py-3 font-semibold">Shift</th>
+                          <th className="px-4 py-3 font-semibold">Catatan</th>
+                          <th className="px-4 py-3 font-semibold text-right">Status Validasi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {monthSchedules
+                          .sort((a, b) => a.date.localeCompare(b.date))
+                          .map((s) => (
+                            <tr key={s.id} className="hover:bg-slate-50">
+                              <td className="px-4 py-3 font-mono font-semibold text-slate-900 tabular-nums">
+                                {formatDateId(s.date)}
+                              </td>
+                              <td className="px-4 py-3">
+                                <ShiftBadge shift={s.shift} />
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">{s.notes || '-'}</td>
+                              <td className="px-4 py-3 text-right">
+                                <ValidationBadge status={s.validationStatus} />
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           ) : (
             /* Matrix View for Admin, Kepala Ruang, PJ Shift */
             <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="md:hidden border-b border-slate-100 bg-sky-50/70 px-3.5 py-2 text-[11px] font-medium text-[#0B5A8E]">
+                Geser matriks ke kiri/kanan untuk melihat tanggal 1–{days.length}.
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[11px] border-collapse">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
