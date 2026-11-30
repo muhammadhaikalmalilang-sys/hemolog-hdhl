@@ -2047,3 +2047,235 @@ export async function exportMonthlyMatrixExcel(input: MonthlyMatrixExcelInput): 
 
   await downloadWorkbook(wb, input.filename);
 }
+
+/* -------------------------------------------------------------------------- */
+/* 5. INDIKATOR MUTU (UFG, KT/V, QB)                                          */
+/* -------------------------------------------------------------------------- */
+
+export interface QualityIndicatorExcelRow {
+  entry: LogbookEntry;
+  bedMachine: string;
+  targetUf: number;
+  achievedUf: number;
+  ufPct: number | null;
+  ktv: number | null;
+  qb: number | null;
+}
+
+export interface QualityIndicatorsExcelInput {
+  filename: string;
+  periodLabel: string;
+  shiftLabel: string;
+  statusLabel: string;
+  rows: QualityIndicatorExcelRow[];
+  summary: {
+    totalSessions: number;
+    ufMeasuredCount: number;
+    totalTargetUfMl: number;
+    totalAchievedUfMl: number;
+    avgTargetUfMl: number | null;
+    avgAchievedUfMl: number | null;
+    avgUfPct: number | null;
+    ufTargetMetCount: number;
+    ufTarget90Count: number;
+    ktvFilledCount: number;
+    avgKtv: number | null;
+    ktvAdekuatCount: number;
+    ktvOptimalCount: number;
+    ktvTidakAdekuatCount: number;
+    qbFilledCount: number;
+    avgQb: number | null;
+    qbMin: number | null;
+    qbMax: number | null;
+    qbGe200Count: number;
+    qbGe250Count: number;
+  };
+}
+
+export async function exportQualityIndicatorsExcel(
+  input: QualityIndicatorsExcelInput
+): Promise<void> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(sanitizeSheetName('Indikator Mutu HD'), {
+    views: [{ state: 'frozen', ySplit: 7 }],
+    pageSetup: {
+      paperSize: 9,
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+    },
+  });
+
+  const colWidths = [6, 15, 11, 13, 25, 13, 14, 14, 12, 11, 13, 22, 18];
+  colWidths.forEach((w, idx) => {
+    ws.getColumn(idx + 1).width = w;
+  });
+
+  ws.mergeCells('A1:M1');
+  const t1 = ws.getCell('A1');
+  t1.value =
+    'LAPORAN INDIKATOR MUTU HEMODIALISIS (UFG, KT/V, QB) — RS HAPPY LAND MEDICAL CENTRE';
+  t1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+  t1.fill = solidFill('FF0E3A53');
+  t1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  ws.getRow(1).height = 26;
+
+  ws.mergeCells('A2:M2');
+  const t2 = ws.getCell('A2');
+  t2.value = `Periode: ${input.periodLabel}  |  Shift: ${input.shiftLabel}  |  Status Logbook: ${input.statusLabel}  |  Total Tindakan: ${input.rows.length} Sesi`;
+  t2.font = { name: 'Calibri', size: 10, color: { argb: 'FFE0F2FE' } };
+  t2.fill = solidFill('FF1B4F6E');
+  t2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+  ws.getRow(2).height = 20;
+
+  ws.getRow(3).height = 8;
+
+  const s = input.summary;
+  const avgUfMlLabel =
+    s.avgAchievedUfMl !== null ? `${Math.round(s.avgAchievedUfMl).toLocaleString('id-ID')} mL` : '-';
+  const kpiBlocks = [
+    {
+      rangeCols: ['A', 'D'] as const,
+      bg: 'FFF0F9FF',
+      border: 'FFBAE6FD',
+      accent: 'FF0B5A8E',
+      title: 'CAPAIAN UFG (ULTRAFILTRATION GOAL)',
+      val:
+        s.avgUfPct !== null
+          ? `Rata-rata ${avgUfMlLabel} (${s.avgUfPct.toFixed(1)}%)`
+          : `Rata-rata ${avgUfMlLabel}`,
+      sub: `Capai 100%: ${s.ufTargetMetCount}/${s.ufMeasuredCount} sesi  ·  >=90%: ${s.ufTarget90Count} sesi`,
+    },
+    {
+      rangeCols: ['E', 'I'] as const,
+      bg: 'FFECFDF5',
+      border: 'FFA7F3D0',
+      accent: 'FF047857',
+      title: 'ADEKUASI DIALISIS (KT/V)',
+      val: s.avgKtv !== null ? `Rata-rata ${s.avgKtv.toFixed(2)}` : '-',
+      sub: `Adekuat >=1.8: ${s.ktvAdekuatCount}  ·  Optimal 1.5-1.79: ${s.ktvOptimalCount}  ·  Tidak Adekuat <1.5: ${s.ktvTidakAdekuatCount}`,
+    },
+    {
+      rangeCols: ['J', 'M'] as const,
+      bg: 'FFFFFBEB',
+      border: 'FFFDE68A',
+      accent: 'FFB45309',
+      title: 'BLOOD FLOW RATE (QB)',
+      val: s.avgQb !== null ? `Rata-rata ${Math.round(s.avgQb)} mL/mnt` : '-',
+      sub: `>=200 mL/mnt: ${s.qbGe200Count}/${s.qbFilledCount}  ·  >=250: ${s.qbGe250Count} sesi`,
+    },
+  ];
+
+  ws.getRow(4).height = 18;
+  ws.getRow(5).height = 28;
+  for (const kpi of kpiBlocks) {
+    ws.mergeCells(`${kpi.rangeCols[0]}4:${kpi.rangeCols[1]}4`);
+    ws.mergeCells(`${kpi.rangeCols[0]}5:${kpi.rangeCols[1]}5`);
+    const topCell = ws.getCell(`${kpi.rangeCols[0]}4`);
+    topCell.value = kpi.title;
+    topCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF475569' } };
+    topCell.fill = solidFill(kpi.bg);
+    topCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    topCell.border = {
+      top: { style: 'thin', color: { argb: kpi.border } },
+      left: { style: 'thin', color: { argb: kpi.border } },
+      right: { style: 'thin', color: { argb: kpi.border } },
+    };
+
+    const valCell = ws.getCell(`${kpi.rangeCols[0]}5`);
+    valCell.value = `${kpi.val}\n${kpi.sub}`;
+    valCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: kpi.accent } };
+    valCell.fill = solidFill(kpi.bg);
+    valCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+    valCell.border = {
+      bottom: { style: 'thin', color: { argb: kpi.border } },
+      left: { style: 'thin', color: { argb: kpi.border } },
+      right: { style: 'thin', color: { argb: kpi.border } },
+    };
+  }
+
+  ws.getRow(6).height = 8;
+
+  const headers = [
+    'NO',
+    'TANGGAL',
+    'SHIFT',
+    'BED / MESIN',
+    'NAMA PASIEN',
+    'NO. RM',
+    'TARGET UFG (ML)',
+    'UFG TERCAPAI (ML)',
+    '% UFG',
+    'KT/V',
+    'QB (ML/MNT)',
+    'PERAWAT PELAKSANA',
+    'STATUS LOGBOOK',
+  ];
+  const hdrRow = ws.getRow(7);
+  hdrRow.height = 28;
+  headers.forEach((h, idx) => {
+    const c = hdrRow.getCell(idx + 1);
+    c.value = h;
+    c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    c.fill = solidFill('FF1B4F6E');
+    c.border = makeBorder('FF2D6687');
+    c.alignment = {
+      vertical: 'middle',
+      horizontal: idx === 4 || idx === 11 ? 'left' : 'center',
+      wrapText: true,
+    };
+  });
+
+  input.rows.forEach((row, idx) => {
+    const r = ws.getRow(8 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const statusLabel = formatVerificationStatusLabel(row.entry.verificationStatus);
+    const statusStyle = getStatusColors(row.entry.verificationStatus);
+
+    const vals: Array<string | number> = [
+      idx + 1,
+      formatDateId(row.entry.date),
+      `Shift ${row.entry.shift}`,
+      row.bedMachine,
+      row.entry.patientName,
+      row.entry.patientRm || '-',
+      row.targetUf,
+      row.achievedUf,
+      row.ufPct !== null ? `${row.ufPct.toFixed(1)}%` : '-',
+      row.ktv !== null ? Number(row.ktv.toFixed(2)) : '-',
+      row.qb !== null ? Math.round(row.qb) : '-',
+      row.entry.nurseName,
+      statusLabel,
+    ];
+
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(cIdx === 12 ? statusStyle.bg : zebraBg);
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: cIdx === 4 || cIdx === 11 ? 'left' : 'center',
+        wrapText: true,
+      };
+      if (cIdx === 12) {
+        cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: statusStyle.fg } };
+      } else if (cIdx === 0 || cIdx === 3 || cIdx === 4 || cIdx === 8 || cIdx === 9 || cIdx === 10) {
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      } else {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+      }
+      if (typeof v === 'number') {
+        if (cIdx === 9) cell.numFmt = '0.00';
+        else cell.numFmt = '#,##0';
+      }
+    });
+
+    r.height = 23;
+  });
+
+  ws.autoFilter = { from: 'A7', to: 'M7' };
+
+  await downloadWorkbook(wb, input.filename);
+}

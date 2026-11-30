@@ -1,5 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { Search, UserPlus, Users, ShieldCheck, Ban, CheckCircle, X, Trash2, AlertTriangle } from 'lucide-react';
+import {
+  Search,
+  UserPlus,
+  Users,
+  ShieldCheck,
+  Ban,
+  CheckCircle,
+  X,
+  Trash2,
+  AlertTriangle,
+  KeyRound,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
 import {
   isBootstrapAdminEmail,
   SUPABASE_PROJECT_ID,
@@ -15,7 +28,8 @@ interface AccountsPageProps {
 }
 
 export function AccountsPage({ users }: AccountsPageProps) {
-  const { userProfile, adminCreateAccount, adminDeleteAccount } = useAuth();
+  const { userProfile, adminCreateAccount, adminDeleteAccount, adminUpdateUserPassword } =
+    useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -37,6 +51,17 @@ export function AccountsPage({ users }: AccountsPageProps) {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteErrorCode, setDeleteErrorCode] = useState<string | null>(null);
+  const [passwordTargetUid, setPasswordTargetUid] = useState<string | null>(null);
+  const passwordTarget = useMemo(
+    () => (passwordTargetUid ? users.find((u) => u.uid === passwordTargetUid) ?? null : null),
+    [passwordTargetUid, users]
+  );
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [confirmUserPassword, setConfirmUserPassword] = useState('');
+  const [showNewUserPassword, setShowNewUserPassword] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordErrorCode, setPasswordErrorCode] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -164,6 +189,55 @@ export function AccountsPage({ users }: AccountsPageProps) {
     }
   };
 
+  const handleOpenPasswordModal = (target: UserProfile) => {
+    setPasswordError(null);
+    setPasswordErrorCode(null);
+    setNewUserPassword('');
+    setConfirmUserPassword('');
+    setShowNewUserPassword(false);
+    setPasswordTargetUid(target.uid);
+  };
+
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passwordTarget) return;
+    setPasswordError(null);
+    setPasswordErrorCode(null);
+    setFeedback(null);
+
+    if (newUserPassword.length < 6 || newUserPassword.trim().length === 0) {
+      setPasswordError('Password baru minimal 6 karakter.');
+      return;
+    }
+    if (newUserPassword.length > 128) {
+      setPasswordError('Password baru maksimal 128 karakter.');
+      return;
+    }
+    if (newUserPassword !== confirmUserPassword) {
+      setPasswordError('Konfirmasi password baru tidak sama.');
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const targetName = passwordTarget.fullName;
+      const targetEmail = passwordTarget.email;
+      await adminUpdateUserPassword(passwordTarget.uid, newUserPassword);
+      setPasswordTargetUid(null);
+      setNewUserPassword('');
+      setConfirmUserPassword('');
+      setFeedback(
+        `Password akun ${targetName} (${targetEmail}) berhasil diperbarui. Informasikan password baru tersebut kepada yang bersangkutan.`
+      );
+    } catch (err: unknown) {
+      const errObj = err as Error & { code?: string };
+      setPasswordErrorCode(errObj.code || null);
+      setPasswordError(errObj.message || 'Gagal memperbarui password akun.');
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -172,7 +246,7 @@ export function AccountsPage({ users }: AccountsPageProps) {
             Manajemen Akun & Hak Akses Staf
           </h2>
           <p className="text-xs text-slate-500">
-            Kelola akun perawat, atur peran (RBAC 5 role), serta aktivasi atau blokir akses pengguna.
+            Kelola akun staf, atur peran (RBAC), reset password pengguna, serta aktivasi atau blokir akses.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -299,6 +373,22 @@ export function AccountsPage({ users }: AccountsPageProps) {
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={isSelf || isBootstrapAdmin}
+                          title={
+                            isSelf
+                              ? 'Ubah password akun sendiri di menu My Account'
+                              : isBootstrapAdmin
+                              ? 'Akun Administrator utama dilindungi'
+                              : `Ubah password akun ${u.fullName}`
+                          }
+                          onClick={() => handleOpenPasswordModal(u)}
+                          className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 disabled:opacity-40"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Password
+                        </button>
                         <button
                           type="button"
                           disabled={isSelf}
@@ -475,6 +565,126 @@ export function AccountsPage({ users }: AccountsPageProps) {
                   className="rounded-lg bg-teal-600 px-5 py-2 font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
                 >
                   {creating ? 'Membuat Akun...' : 'Buat Akun Staf'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Reset User Password Modal */}
+      {passwordTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl my-8">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center gap-2 text-[#0B5A8E]">
+                <KeyRound className="h-5 w-5" />
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Ubah Password Akun Staf
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={updatingPassword}
+                onClick={() => setPasswordTargetUid(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmResetPassword} className="p-6 space-y-4 text-xs">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+                <div className="font-semibold text-slate-900 text-sm">{passwordTarget.fullName}</div>
+                <div className="text-slate-600">{passwordTarget.email}</div>
+                <div className="text-slate-500 font-mono">
+                  NIP: {passwordTarget.nip} • Role: {passwordTarget.role}
+                </div>
+              </div>
+
+              {passwordError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 space-y-1.5">
+                  <p className="font-semibold">
+                    {passwordError}
+                    {passwordErrorCode ? (
+                      <span className="ml-1.5 font-mono text-[10px] opacity-80">
+                        [{passwordErrorCode}]
+                      </span>
+                    ) : null}
+                  </p>
+                  {passwordErrorCode === 'SUPABASE_ADMIN_NOT_CONFIGURED' && (
+                    <p className="text-[11px] text-rose-700">
+                      Pastikan variabel <code className="font-mono font-semibold">SUPABASE_SERVICE_ROLE_KEY</code>{' '}
+                      sudah diatur pada Environment Variables server.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Password Baru</label>
+                <div className="relative">
+                  <input
+                    type={showNewUserPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    maxLength={128}
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-10 text-sm focus:border-[#0B5A8E] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewUserPassword((v) => !v)}
+                    aria-label={showNewUserPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600"
+                  >
+                    {showNewUserPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Konfirmasi Password Baru
+                </label>
+                <input
+                  type={showNewUserPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  maxLength={128}
+                  value={confirmUserPassword}
+                  onChange={(e) => setConfirmUserPassword(e.target.value)}
+                  placeholder="Ketik ulang password baru"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#0B5A8E] focus:outline-none"
+                />
+              </div>
+
+              <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900 leading-relaxed">
+                Password akun akan langsung diperbarui. Setelah login dengan password sementara ini,
+                anjurkan staf untuk menggantinya kembali melalui menu <strong>My Account</strong>.
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  disabled={updatingPassword}
+                  onClick={() => setPasswordTargetUid(null)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingPassword}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-4 py-2 font-semibold text-white hover:bg-[#094a75] disabled:opacity-60"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {updatingPassword ? 'Menyimpan...' : 'Simpan Password Baru'}
                 </button>
               </div>
             </form>

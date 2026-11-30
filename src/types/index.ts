@@ -32,6 +32,7 @@ export type MenuId =
   | 'laporan_pj_shift'
   | 'laporan_bulanan'
   | 'data_komplikasi'
+  | 'indikator_mutu'
   | 'verifikasi'
   | 'riwayat'
   | 'jadwal_dinas'
@@ -77,6 +78,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Evaluasi jalannya shift oleh PJ' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekap performa perawat & unit HD' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'indikator_mutu', label: 'Indikator Mutu', description: 'Capaian UFG, KT/V, dan QB tindakan HD unit' },
     { id: 'verifikasi', label: 'Verifikasi', description: 'Verifikasi logbook tindakan yang diinput oleh Kepala Ruang' },
     { id: 'my_account', label: 'My Account', description: 'Profil pribadi & ubah password' },
   ],

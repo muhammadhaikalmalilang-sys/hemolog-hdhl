@@ -10,6 +10,7 @@ interface DialysisChartProps {
   primarySeriesLabel: string;
   secondarySeriesLabel: string;
   primaryMatchUserId?: string;
+  singleSeriesOnly?: boolean;
   title?: string;
   subtitle?: string;
 }
@@ -22,6 +23,7 @@ export function DialysisChart({
   primarySeriesLabel,
   secondarySeriesLabel,
   primaryMatchUserId,
+  singleSeriesOnly = false,
   title,
   subtitle,
 }: DialysisChartProps) {
@@ -41,7 +43,11 @@ export function DialysisChart({
       const monthNum = Number(item.monthKey.split('-')[1]);
       if (monthNum >= 1 && monthNum <= 12) {
         const bucket = data[monthNum - 1];
-        if (primaryMatchUserId) {
+        if (singleSeriesOnly) {
+          if (item.verificationStatus === 'Approved') {
+            bucket.primary += 1;
+          }
+        } else if (primaryMatchUserId) {
           // Clinical view: Primary = Personal Approved, Secondary = Unit Approved
           if (item.verificationStatus === 'Approved') {
             bucket.secondary += 1;
@@ -59,9 +65,12 @@ export function DialysisChart({
       }
     }
     return data;
-  }, [logbooks, year, primaryMatchUserId]);
+  }, [logbooks, year, primaryMatchUserId, singleSeriesOnly]);
 
-  const rawMax = Math.max(0, ...monthlyData.flatMap((d) => [d.primary, d.secondary]));
+  const rawMax = Math.max(
+    0,
+    ...monthlyData.flatMap((d) => (singleSeriesOnly ? [d.primary] : [d.primary, d.secondary]))
+  );
   const yAxisMax = useMemo(() => {
     if (rawMax <= 25) return 25;
     return Math.ceil(rawMax / 5) * 5;
@@ -153,13 +162,15 @@ export function DialysisChart({
                           <div className="font-mono tabular-nums text-sky-300">
                             {primarySeriesLabel}: {d.primary}
                           </div>
-                          <div className="font-mono tabular-nums text-teal-300">
-                            {secondarySeriesLabel}: {d.secondary}
-                          </div>
+                          {!singleSeriesOnly && (
+                            <div className="font-mono tabular-nums text-teal-300">
+                              {secondarySeriesLabel}: {d.secondary}
+                            </div>
+                          )}
                         </div>
                       )}
 
-                      {/* Side-by-Side Dual Bars */}
+                      {/* Side-by-Side Dual Bars or Single Verified Bar */}
                       <div className="flex flex-1 items-end justify-center gap-1 sm:gap-1.5 pb-0.5">
                         {/* Primary Bar */}
                         <div className="flex h-full flex-col items-center justify-end">
@@ -172,28 +183,32 @@ export function DialysisChart({
                             style={{
                               height: d.primary > 0 ? `${Math.max(8, primaryPct)}%` : '2px',
                             }}
-                            className={`w-3.5 sm:w-4 rounded-t-md transition-all duration-200 ${
+                            className={`${
+                              singleSeriesOnly ? 'w-5 sm:w-6' : 'w-3.5 sm:w-4'
+                            } rounded-t-md transition-all duration-200 ${
                               d.primary > 0 ? 'bg-[#0B5A8E]' : 'bg-slate-200'
                             }`}
                           />
                         </div>
 
                         {/* Secondary Bar */}
-                        <div className="flex h-full flex-col items-center justify-end">
-                          {d.secondary > 0 && (
-                            <span className="mb-1 font-mono text-[11px] font-bold tabular-nums text-teal-700 leading-none">
-                              {d.secondary}
-                            </span>
-                          )}
-                          <div
-                            style={{
-                              height: d.secondary > 0 ? `${Math.max(8, secondaryPct)}%` : '2px',
-                            }}
-                            className={`w-3.5 sm:w-4 rounded-t-md transition-all duration-200 ${
-                              d.secondary > 0 ? 'bg-teal-600' : 'bg-slate-200'
-                            }`}
-                          />
-                        </div>
+                        {!singleSeriesOnly && (
+                          <div className="flex h-full flex-col items-center justify-end">
+                            {d.secondary > 0 && (
+                              <span className="mb-1 font-mono text-[11px] font-bold tabular-nums text-teal-700 leading-none">
+                                {d.secondary}
+                              </span>
+                            )}
+                            <div
+                              style={{
+                                height: d.secondary > 0 ? `${Math.max(8, secondaryPct)}%` : '2px',
+                              }}
+                              className={`w-3.5 sm:w-4 rounded-t-md transition-all duration-200 ${
+                                d.secondary > 0 ? 'bg-teal-600' : 'bg-slate-200'
+                              }`}
+                            />
+                          </div>
+                        )}
                       </div>
 
                       {/* Month Label */}
@@ -226,13 +241,15 @@ export function DialysisChart({
               {focusedMonthData?.primary ?? 0}
             </strong>
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-teal-600" />
-            {secondarySeriesLabel}:{' '}
-            <strong className="font-mono tabular-nums text-slate-900">
-              {focusedMonthData?.secondary ?? 0}
-            </strong>
-          </span>
+          {!singleSeriesOnly && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-teal-600" />
+              {secondarySeriesLabel}:{' '}
+              <strong className="font-mono tabular-nums text-slate-900">
+                {focusedMonthData?.secondary ?? 0}
+              </strong>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-500">
@@ -240,10 +257,15 @@ export function DialysisChart({
           <span className="font-mono tabular-nums">
             {primarySeriesLabel} <strong className="text-slate-800">{totalYearPrimary}</strong>
           </span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums">
-            {secondarySeriesLabel} <strong className="text-slate-800">{totalYearSecondary}</strong>
-          </span>
+          {!singleSeriesOnly && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">
+                {secondarySeriesLabel}{' '}
+                <strong className="text-slate-800">{totalYearSecondary}</strong>
+              </span>
+            </>
+          )}
         </div>
       </div>
     </div>

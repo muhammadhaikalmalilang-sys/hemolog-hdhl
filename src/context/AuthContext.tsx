@@ -145,6 +145,7 @@ interface AuthContextValue {
     }[];
   }>;
   adminDeleteAccount: (targetUid: string) => Promise<{ authDeleted: boolean }>;
+  adminUpdateUserPassword: (targetUid: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -889,6 +890,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { authDeleted: Boolean(data.authDeleted) };
   };
 
+  const adminUpdateUserPassword = async (targetUid: string, newPassword: string) => {
+    if (!authUser || userProfile?.role !== 'Administrator') {
+      throw new Error('Hanya Administrator yang dapat mengubah password akun pengguna lain.');
+    }
+    if (targetUid === authUser.uid) {
+      throw new Error('Untuk mengubah password akun Anda sendiri, gunakan menu My Account.');
+    }
+    if (newPassword.length < 6 || newPassword.length > 128 || newPassword.trim().length === 0) {
+      throw new Error('Password baru harus terdiri dari 6–128 karakter.');
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      throw new Error('Token sesi Supabase tidak ditemukan. Silakan muat ulang halaman.');
+    }
+
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUid)}/password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ newPassword }),
+    });
+
+    const data = await parseApiJsonResponse<{
+      ok?: boolean;
+      uid?: string;
+      error?: string;
+      message?: string;
+    }>(res, 'Gagal memperbarui password akun pengguna.');
+
+    if (!data.ok) {
+      const err = new Error(data.message || 'Gagal memperbarui password akun pengguna.') as Error & {
+        code?: string;
+      };
+      err.code = data.error || 'UPDATE_PASSWORD_FAILED';
+      throw err;
+    }
+  };
+
   const adminBulkCreateAccounts = async (
     accounts: {
       rowIndex: number;
@@ -976,6 +1018,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         adminCreateAccount,
         adminBulkCreateAccounts,
         adminDeleteAccount,
+        adminUpdateUserPassword,
       }}
     >
       {children}

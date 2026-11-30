@@ -556,6 +556,116 @@ export function createApiApp() {
     }
   });
 
+  app.post('/api/admin/users/:uid/password', async (req, res) => {
+    const targetUid = String(req.params.uid || '').trim();
+    if (!targetUid || !/^[a-zA-Z0-9_-]{1,128}$/.test(targetUid)) {
+      res.status(400).json({
+        error: 'INVALID_UID',
+        message: 'UID target tidak valid.',
+      });
+      return;
+    }
+
+    let supabaseAdmin;
+    try {
+      supabaseAdmin = getSupabaseAdmin();
+    } catch (err) {
+      res.status(503).json({
+        error: err?.code || 'SUPABASE_ADMIN_NOT_CONFIGURED',
+        message: err instanceof Error ? err.message : 'Supabase Admin belum dikonfigurasi.',
+      });
+      return;
+    }
+
+    try {
+      const caller = await verifyAdminCaller(req, supabaseAdmin);
+      if (!caller) {
+        res.status(401).json({
+          error: 'UNAUTHORIZED',
+          message: 'Token autentikasi tidak ditemukan.',
+        });
+        return;
+      }
+
+      if (caller.id === targetUid) {
+        res.status(400).json({
+          error: 'SELF_RESET_USE_MY_ACCOUNT',
+          message: 'Untuk mengubah password akun Anda sendiri, gunakan menu My Account.',
+        });
+        return;
+      }
+
+      const body = req.body || {};
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      if (newPassword.length < 6 || newPassword.length > 128 || newPassword.trim().length === 0) {
+        res.status(400).json({
+          error: 'INVALID_PASSWORD',
+          message: 'Password baru harus terdiri dari 6–128 karakter.',
+        });
+        return;
+      }
+
+      const { data: targetUser, error: lookupErr } = await supabaseAdmin
+        .from('users')
+        .select('uid, email')
+        .eq('uid', targetUid)
+        .maybeSingle();
+
+      if (lookupErr) {
+        throw lookupErr;
+      }
+      if (!targetUser) {
+        res.status(404).json({
+          error: 'USER_NOT_FOUND',
+          message: 'Akun pengguna tidak ditemukan di Data Akun.',
+        });
+        return;
+      }
+
+      if (isBootstrapAdminEmail(targetUser.email)) {
+        res.status(403).json({
+          error: 'BOOTSTRAP_ADMIN_PROTECTED',
+          message: 'Password akun Administrator utama dilindungi.',
+        });
+        return;
+      }
+
+      const { error: updateAuthErr } = await supabaseAdmin.auth.admin.updateUserById(targetUid, {
+        password: newPassword,
+      });
+
+      if (updateAuthErr) {
+        const msg = updateAuthErr.message || 'Gagal memperbarui password pada Supabase Authentication.';
+        const lower = msg.toLowerCase();
+        if (lower.includes('not found') || updateAuthErr.status === 404) {
+          res.status(404).json({
+            error: 'AUTH_USER_NOT_FOUND',
+            message: 'Pengguna belum terdaftar di Supabase Authentication.',
+          });
+          return;
+        }
+        res.status(400).json({
+          error: 'UPDATE_PASSWORD_FAILED',
+          message: msg,
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        uid: targetUid,
+      });
+    } catch (err) {
+      console.error('Failed to update Supabase user password:', err);
+      res.status(err?.statusCode || 500).json({
+        error: err?.code || 'UPDATE_PASSWORD_FAILED',
+        message:
+          (err instanceof Error && err.message) ||
+          'Gagal memperbarui password pengguna di Supabase Authentication.',
+      });
+    }
+  });
+
   app.use('/api', (req, res) => {
     res.status(404).json({
       error: 'API_ROUTE_NOT_FOUND',

@@ -26,6 +26,7 @@ const pageLoaders: Record<MenuId, () => Promise<{ default: React.ComponentType<a
   laporan_pj_shift: () => import('./pages/PjShiftReportsPage').then((m) => ({ default: m.PjShiftReportsPage })),
   laporan_bulanan: () => import('./pages/MonthlyReportsPage').then((m) => ({ default: m.MonthlyReportsPage })),
   data_komplikasi: () => import('./pages/ComplicationsPage').then((m) => ({ default: m.ComplicationsPage })),
+  indikator_mutu: () => import('./pages/QualityIndicatorsPage').then((m) => ({ default: m.QualityIndicatorsPage })),
   jadwal_dinas: () => import('./pages/SchedulesPage').then((m) => ({ default: m.SchedulesPage })),
   data_pasien: () => import('./pages/PatientsPage').then((m) => ({ default: m.PatientsPage })),
   data_dokter: () => import('./pages/DoctorsPage').then((m) => ({ default: m.DoctorsPage })),
@@ -45,6 +46,7 @@ const PatientReportsPage = lazy(pageLoaders.laporan_pasien);
 const PjShiftReportsPage = lazy(pageLoaders.laporan_pj_shift);
 const MonthlyReportsPage = lazy(pageLoaders.laporan_bulanan);
 const ComplicationsPage = lazy(pageLoaders.data_komplikasi);
+const QualityIndicatorsPage = lazy(pageLoaders.indikator_mutu);
 const SchedulesPage = lazy(pageLoaders.jadwal_dinas);
 const PatientsPage = lazy(pageLoaders.data_pasien);
 const DoctorsPage = lazy(pageLoaders.data_dokter);
@@ -187,7 +189,7 @@ function WorkspaceShell() {
   useEffect(() => {
     if (!isAuthenticated || !userProfile) return;
     const allowedIds = (ROLE_MENUS[userProfile.role] || []).map((m) => m.id);
-    const priorityMenus: MenuId[] = ['logbook', 'verifikasi', 'master_logbook', 'laporan_bulanan', 'riwayat'];
+    const priorityMenus: MenuId[] = ['logbook', 'verifikasi', 'master_logbook', 'laporan_bulanan', 'indikator_mutu', 'riwayat'];
     const targets = priorityMenus.filter((id) => allowedIds.includes(id));
 
     const runPrefetch = () => {
@@ -526,6 +528,19 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             machines={machines}
             staffDirectory={staffDirectory}
             formTemplate={formTemplate}
+            archiveLoading={archiveLoading}
+            onEnsureMonthLoaded={ensureMonthLoaded}
+            onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}
+            onEnsureMonthDetailsLoaded={ensureMonthDetailsLoaded}
+            onEnsureAllArchiveDetailsLoaded={ensureAllArchiveDetailsLoaded}
+            onEnsureLogbookDetailsByIds={ensureLogbookDetailsByIds}
+          />
+        );
+      case 'indikator_mutu':
+        return (
+          <QualityIndicatorsPage
+            logbooks={allLogbooks}
+            machines={machines}
             archiveLoading={archiveLoading}
             onEnsureMonthLoaded={ensureMonthLoaded}
             onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}

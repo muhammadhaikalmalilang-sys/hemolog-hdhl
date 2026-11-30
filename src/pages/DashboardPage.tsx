@@ -99,9 +99,9 @@ export function DashboardPage({
   if (!userProfile) return null;
 
   const isAdmin = userProfile.role === 'Administrator';
+  const isCoordinator = userProfile.role === 'Koordinator Unit Hemodialisa';
   const isManagerial =
-    userProfile.role === 'Managerial' ||
-    userProfile.role === 'Koordinator Unit Hemodialisa';
+    userProfile.role === 'Managerial' || isCoordinator;
   const isClinical =
     userProfile.role === 'Kepala Ruang' ||
     userProfile.role === 'PJ Shift' ||
@@ -626,13 +626,19 @@ export function DashboardPage({
 
       {/* 12-Month Dialysis Chart with Focused Month */}
       <DialysisChart
-        logbooks={isClinical ? approvedLogbooks : logbooks}
+        logbooks={isClinical || isCoordinator ? approvedLogbooks : logbooks}
         year={selectedYear}
         focusedMonth={selectedMonth}
         onSelectMonth={setSelectedMonth}
         primarySeriesLabel={isClinical ? 'Pribadi' : 'Terverifikasi'}
         secondarySeriesLabel={isClinical ? 'Unit HD' : 'Total Unit'}
         primaryMatchUserId={isClinical ? userProfile.uid : undefined}
+        singleSeriesOnly={isCoordinator}
+        subtitle={
+          isCoordinator
+            ? `Tren volume data dialisis yang sudah terverifikasi setahun penuh (Januari – Desember ${selectedYear}) dengan sorotan fokus pada bulan ${selectedMonthName}. Klik batang bulan untuk melihat angka rekap pada bulan tersebut.`
+            : undefined
+        }
       />
 
       {/* Bottom Split Section: Machine Status / Nurse Performance & Recent Logbooks */}
