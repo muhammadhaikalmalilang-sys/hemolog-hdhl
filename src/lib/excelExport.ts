@@ -2634,3 +2634,372 @@ export async function exportQualityIndicatorsExcel(
 
   await downloadWorkbook(wb, input.filename);
 }
+
+/* -------------------------------------------------------------------------- */
+/* 5. REKAP BULANAN TRANSFUSI DARAH & PEMBERIAN EPO                           */
+/* -------------------------------------------------------------------------- */
+
+export interface TransfusionExcelRow {
+  date: string;
+  shift: string;
+  bedMachine: string;
+  patientName: string;
+  patientRm: string;
+  component: string;
+  bloodGroup: string;
+  bagCount: number;
+  volumeMl: string;
+  bagNumber: string;
+  reaction: string;
+  hasReaction: boolean;
+  note: string;
+  nurseName: string;
+  verificationStatus: VerificationStatus;
+}
+
+export interface EpoExcelRow {
+  date: string;
+  shift: string;
+  bedMachine: string;
+  patientName: string;
+  patientRm: string;
+  preparation: string;
+  dose: string;
+  route: string;
+  note: string;
+  nurseName: string;
+  verificationStatus: VerificationStatus;
+}
+
+export interface TransfusionEpoPatientExcelRow {
+  patientName: string;
+  patientRm: string;
+  transfusionSessions: number;
+  totalBags: number;
+  totalVolumeMl: number;
+  reactionCount: number;
+  epoSessions: number;
+  totalEpoIu: number;
+  lastComponent: string;
+  lastEpo: string;
+}
+
+export interface ExportTransfusionEpoExcelInput {
+  filename: string;
+  periodLabel: string;
+  shiftLabel: string;
+  statusLabel: string;
+  transfusionSessions: number;
+  totalBags: number;
+  totalVolumeMl: number;
+  reactionCount: number;
+  epoSessions: number;
+  totalEpoIu: number;
+  uniquePatients: number;
+  patientRows: TransfusionEpoPatientExcelRow[];
+  transfusionRows: TransfusionExcelRow[];
+  epoRows: EpoExcelRow[];
+}
+
+export async function exportTransfusionEpoExcel(
+  input: ExportTransfusionEpoExcelInput
+): Promise<void> {
+  const wb = new ExcelJS.Workbook();
+  const pageSetup: Partial<ExcelJS.PageSetup> = {
+    paperSize: 9,
+    orientation: 'landscape',
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+  };
+
+  const renderBanner = (
+    ws: ExcelJS.Worksheet,
+    lastCol: string,
+    title: string,
+    colWidths: number[]
+  ) => {
+    colWidths.forEach((w, idx) => {
+      ws.getColumn(idx + 1).width = w;
+    });
+    ws.mergeCells(`A1:${lastCol}1`);
+    const c1 = ws.getCell('A1');
+    c1.value = title;
+    c1.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    c1.fill = solidFill('FF0E3A53');
+    c1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(1).height = 24;
+
+    ws.mergeCells(`A2:${lastCol}2`);
+    const c2 = ws.getCell('A2');
+    c2.value = `Periode: ${input.periodLabel}  |  Shift: ${input.shiftLabel}  |  Status: ${input.statusLabel}  |  Transfusi: ${input.transfusionSessions} sesi (${input.totalBags} kantong)  |  EPO: ${input.epoSessions} injeksi (${input.totalEpoIu.toLocaleString('id-ID')} IU)  |  Pasien: ${input.uniquePatients}`;
+    c2.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF334155' } };
+    c2.fill = solidFill('FFF1F5F9');
+    c2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    ws.getRow(2).height = 19;
+    ws.getRow(3).height = 8;
+  };
+
+  /* Sheet 1: Rekap Per Pasien */
+  const wsPat = wb.addWorksheet(sanitizeSheetName('Rekap Per Pasien'), {
+    views: [{ state: 'frozen', ySplit: 4 }],
+    pageSetup,
+  });
+  renderBanner(
+    wsPat,
+    'J',
+    'REKAPITULASI BULANAN TRANSFUSI DARAH & EPO PER PASIEN — RS HAPPY LAND',
+    [6, 28, 14, 15, 15, 16, 14, 14, 18, 28]
+  );
+
+  const patHeaders = [
+    'NO',
+    'NAMA PASIEN',
+    'NO. RM',
+    'SESI TRANSFUSI',
+    'TOTAL KANTONG',
+    'TOTAL VOLUME (ML)',
+    'REAKSI TRANSFUSI',
+    'SESI EPO',
+    'TOTAL DOSIS EPO (IU)',
+    'KOMPONEN / PREPARAT TERAKHIR',
+  ];
+  const prh = wsPat.getRow(4);
+  prh.height = 26;
+  patHeaders.forEach((h, idx) => {
+    const cell = prh.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = solidFill('FF1B4F6E');
+    cell.border = makeBorder('FF2D6687');
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: idx === 1 || idx === 9 ? 'left' : 'center',
+      wrapText: true,
+    };
+  });
+
+  input.patientRows.forEach((p, idx) => {
+    const r = wsPat.getRow(5 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const lastSummary = [p.lastComponent, p.lastEpo].filter((s) => s && s !== '-').join(' | ') || '-';
+    const vals: Array<string | number> = [
+      idx + 1,
+      p.patientName,
+      p.patientRm || '-',
+      p.transfusionSessions,
+      p.totalBags,
+      p.totalVolumeMl,
+      p.reactionCount,
+      p.epoSessions,
+      p.totalEpoIu,
+      lastSummary,
+    ];
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(
+        cIdx === 6 && p.reactionCount > 0 ? 'FFFFF1F2' : zebraBg
+      );
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: cIdx === 1 || (cIdx === 6 && p.reactionCount > 0),
+        color: {
+          argb: cIdx === 6 && p.reactionCount > 0 ? 'FFBE123C' : 'FF0F172A',
+        },
+      };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: cIdx === 1 || cIdx === 9 ? 'left' : 'center',
+        wrapText: true,
+      };
+      if (typeof v === 'number' && cIdx >= 3 && cIdx <= 8) {
+        cell.numFmt = '#,##0';
+      }
+    });
+    r.height = 23;
+  });
+  wsPat.autoFilter = { from: 'A4', to: 'J4' };
+
+  /* Sheet 2: Detail Transfusi Darah */
+  const wsTrans = wb.addWorksheet(sanitizeSheetName('Detail Transfusi Darah'), {
+    views: [{ state: 'frozen', ySplit: 4 }],
+    pageSetup,
+  });
+  renderBanner(
+    wsTrans,
+    'N',
+    'DETAIL PEMBERIAN TRANSFUSI DARAH INTRA-HD — RS HAPPY LAND',
+    [6, 15, 10, 12, 26, 13, 22, 10, 12, 14, 18, 22, 28, 18]
+  );
+
+  const transHeaders = [
+    'NO',
+    'TANGGAL',
+    'SHIFT',
+    'BED',
+    'NAMA PASIEN',
+    'NO. RM',
+    'KOMPONEN DARAH',
+    'GOL. DARAH',
+    'JUMLAH KOLF',
+    'VOLUME (ML)',
+    'NO. KANTONG / PMI',
+    'REAKSI TRANSFUSI',
+    'CATATAN TRANSFUSI',
+    'PERAWAT & STATUS',
+  ];
+  const trh = wsTrans.getRow(4);
+  trh.height = 26;
+  transHeaders.forEach((h, idx) => {
+    const cell = trh.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = solidFill('FF1B4F6E');
+    cell.border = makeBorder('FF2D6687');
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: [4, 6, 11, 12, 13].includes(idx) ? 'left' : 'center',
+      wrapText: true,
+    };
+  });
+
+  input.transfusionRows.forEach((row, idx) => {
+    const r = wsTrans.getRow(5 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const statusStyle = getStatusColors(row.verificationStatus);
+    const vals: Array<string | number> = [
+      idx + 1,
+      formatDateId(row.date),
+      `Shift ${row.shift}`,
+      row.bedMachine,
+      row.patientName,
+      row.patientRm || '-',
+      row.component,
+      row.bloodGroup || '-',
+      row.bagCount,
+      row.volumeMl || '-',
+      row.bagNumber || '-',
+      row.reaction,
+      row.note || '-',
+      `${row.nurseName} (${formatVerificationStatusLabel(row.verificationStatus)})`,
+    ];
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(
+        cIdx === 11 && row.hasReaction ? 'FFFFF1F2' : cIdx === 13 ? statusStyle.bg : zebraBg
+      );
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: cIdx === 4 || (cIdx === 11 && row.hasReaction),
+        color: {
+          argb:
+            cIdx === 11 && row.hasReaction
+              ? 'FFBE123C'
+              : cIdx === 13
+              ? statusStyle.fg
+              : 'FF0F172A',
+        },
+      };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: [4, 6, 11, 12, 13].includes(cIdx) ? 'left' : 'center',
+        wrapText: true,
+      };
+    });
+    r.height = calcRowHeight([
+      { text: row.note, colWidth: 28 },
+      { text: row.component, colWidth: 22 },
+    ]);
+  });
+  wsTrans.autoFilter = { from: 'A4', to: 'N4' };
+
+  /* Sheet 3: Detail Pemberian EPO */
+  const wsEpo = wb.addWorksheet(sanitizeSheetName('Detail Pemberian EPO'), {
+    views: [{ state: 'frozen', ySplit: 4 }],
+    pageSetup,
+  });
+  renderBanner(
+    wsEpo,
+    'K',
+    'DETAIL PEMBERIAN EPO (ERITROPOIETIN) UNIT HD — RS HAPPY LAND',
+    [6, 15, 10, 12, 26, 13, 24, 15, 22, 28, 22]
+  );
+
+  const epoHeaders = [
+    'NO',
+    'TANGGAL',
+    'SHIFT',
+    'BED',
+    'NAMA PASIEN',
+    'NO. RM',
+    'PREPARAT EPO',
+    'DOSIS',
+    'RUTE PEMBERIAN',
+    'CATATAN PEMBERIAN EPO',
+    'PERAWAT & STATUS',
+  ];
+  const erh = wsEpo.getRow(4);
+  erh.height = 26;
+  epoHeaders.forEach((h, idx) => {
+    const cell = erh.getCell(idx + 1);
+    cell.value = h;
+    cell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = solidFill('FF1B4F6E');
+    cell.border = makeBorder('FF2D6687');
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: [4, 6, 8, 9, 10].includes(idx) ? 'left' : 'center',
+      wrapText: true,
+    };
+  });
+
+  input.epoRows.forEach((row, idx) => {
+    const r = wsEpo.getRow(5 + idx);
+    const zebraBg = idx % 2 === 0 ? 'FFFFFFFF' : 'FFF8FAFC';
+    const statusStyle = getStatusColors(row.verificationStatus);
+    const vals: Array<string | number> = [
+      idx + 1,
+      formatDateId(row.date),
+      `Shift ${row.shift}`,
+      row.bedMachine,
+      row.patientName,
+      row.patientRm || '-',
+      row.preparation,
+      row.dose || '-',
+      row.route || '-',
+      row.note || '-',
+      `${row.nurseName} (${formatVerificationStatusLabel(row.verificationStatus)})`,
+    ];
+    vals.forEach((v, cIdx) => {
+      const cell = r.getCell(cIdx + 1);
+      cell.value = v;
+      cell.border = makeBorder('FFE2E8F0');
+      cell.fill = solidFill(cIdx === 10 ? statusStyle.bg : zebraBg);
+      cell.font = {
+        name: 'Calibri',
+        size: 10,
+        bold: cIdx === 4 || cIdx === 6,
+        color: { argb: cIdx === 10 ? statusStyle.fg : 'FF0F172A' },
+      };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: [4, 6, 8, 9, 10].includes(cIdx) ? 'left' : 'center',
+        wrapText: true,
+      };
+    });
+    r.height = calcRowHeight([
+      { text: row.note, colWidth: 28 },
+      { text: row.preparation, colWidth: 24 },
+    ]);
+  });
+  wsEpo.autoFilter = { from: 'A4', to: 'K4' };
+
+  await downloadWorkbook(wb, input.filename);
+}
+

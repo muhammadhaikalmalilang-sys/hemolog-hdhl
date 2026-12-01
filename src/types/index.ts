@@ -32,6 +32,7 @@ export type MenuId =
   | 'laporan_pj_shift'
   | 'laporan_bulanan'
   | 'data_komplikasi'
+  | 'transfusi_epo'
   | 'indikator_mutu'
   | 'verifikasi'
   | 'riwayat'
@@ -56,6 +57,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Monitoring & manajemen pengesahan laporan shift' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekap performa perawat & unit HD' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'data_dokter', label: 'Data Dokter', description: 'Kelola dokter penanggung jawab' },
     { id: 'data_akun', label: 'Data Akun', description: 'Manajemen akun, role & aktivasi staf' },
     { id: 'jadwal_dinas', label: 'Jadwal Dinas', description: 'Input & kelola jadwal shift perawat' },
@@ -70,6 +72,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Evaluasi jalannya shift oleh PJ' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekap performa perawat & unit HD' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'my_account', label: 'My Account', description: 'Profil pribadi & ubah password' },
   ],
   'Koordinator Unit Hemodialisa': [
@@ -78,6 +81,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Evaluasi jalannya shift oleh PJ' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekap performa perawat & unit HD' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'indikator_mutu', label: 'Indikator Mutu', description: 'Capaian UFG, KT/V, dan QB tindakan HD unit' },
     { id: 'verifikasi', label: 'Verifikasi', description: 'Verifikasi logbook tindakan yang diinput oleh Kepala Ruang' },
     { id: 'my_account', label: 'My Account', description: 'Profil pribadi & ubah password' },
@@ -89,6 +93,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Review laporan dari PJ Shift' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekapitulasi bulanan ruangan' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'verifikasi', label: 'Verifikasi', description: 'Approval logbook perawat & PJ Shift' },
     { id: 'riwayat', label: 'Riwayat', description: 'Riwayat logbook pribadi & status verifikasi' },
     { id: 'jadwal_dinas', label: 'Jadwal Dinas', description: 'Lihat & validasi jadwal dinas ruangan' },
@@ -101,6 +106,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pj_shift', label: 'Laporan PJ Shift', description: 'Form pengisian & submit laporan shift' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekapitulasi bulanan shift' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'verifikasi', label: 'Verifikasi', description: 'Validasi logbook perawat pelaksana' },
     { id: 'riwayat', label: 'Riwayat', description: 'Riwayat logbook pribadi & laporan shift' },
     { id: 'jadwal_dinas', label: 'Jadwal Dinas', description: 'Jadwal dinas pribadi & tim shift' },
@@ -112,6 +118,7 @@ export const ROLE_MENUS: Record<UserRole, MenuItemConfig[]> = {
     { id: 'laporan_pasien', label: 'Laporan Pasien', description: 'Catatan perkembangan pasien harian' },
     { id: 'laporan_bulanan', label: 'Laporan Bulanan', description: 'Rekapitulasi logbook pribadi per bulan' },
     { id: 'data_komplikasi', label: 'Data Komplikasi', description: 'Rekapitulasi & total komplikasi intra-HD unit' },
+    { id: 'transfusi_epo', label: 'Transfusi & EPO', description: 'Rekap bulanan transfusi darah & pemberian EPO' },
     { id: 'riwayat', label: 'Riwayat', description: 'Riwayat logbook & status verifikasi' },
     { id: 'jadwal_dinas', label: 'Jadwal Dinas', description: 'Jadwal dinas pribadi' },
     { id: 'my_account', label: 'My Account', description: 'Profil pribadi & ubah password' },
