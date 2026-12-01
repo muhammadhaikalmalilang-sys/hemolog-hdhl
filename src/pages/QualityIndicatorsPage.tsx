@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
-  Droplets,
-  ExternalLink,
+  ChevronRight,
   FileSpreadsheet,
   Filter,
-  Gauge,
   Search,
-  Target,
   X,
 } from 'lucide-react';
 import { formatDateId, formatMonthLabel } from '../lib/formatters';
@@ -142,12 +139,6 @@ function computeQualitySummary(rows: QualityRowItem[]) {
   };
 }
 
-function formatLiters(ml: number): string {
-  return (ml / 1000).toLocaleString('id-ID', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  });
-}
 
 export function QualityIndicatorsPage({
   logbooks,
@@ -685,40 +676,39 @@ export function QualityIndicatorsPage({
       </div>
 
       {/* 3 Primary Quality Indicator KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
         {/* 1. UFG */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Capaian UFG (Ultrafiltration Goal)
-                </p>
-                <div className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                    {summary.avgAchievedUfMl !== null
-                      ? `${Math.round(summary.avgAchievedUfMl).toLocaleString('id-ID')}`
-                      : '-'}
-                  </span>
-                  {summary.avgAchievedUfMl !== null && (
-                    <span className="text-sm font-semibold text-slate-500">mL</span>
-                  )}
-                  {summary.avgUfPct !== null && (
-                    <span className="font-mono text-sm font-bold text-[#0B5A8E] tabular-nums">
-                      ({summary.avgUfPct.toFixed(1)}%)
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Rata-rata UFG tercapai per sesi
-                </p>
-              </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-[#0B5A8E]">
-                <Droplets className="h-4.5 w-4.5" />
-              </span>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-600">Capaian UFG</p>
+              <button
+                type="button"
+                onClick={() => openDataModal('UFG')}
+                className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#0B5A8E] hover:underline shrink-0"
+              >
+                Lihat Data
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
+              <span className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                {summary.avgAchievedUfMl !== null
+                  ? `${Math.round(summary.avgAchievedUfMl).toLocaleString('id-ID')}`
+                  : '-'}
+              </span>
+              {summary.avgAchievedUfMl !== null && (
+                <span className="text-xs font-semibold text-slate-500">mL</span>
+              )}
+              {summary.avgUfPct !== null && (
+                <span className="font-mono text-xs font-bold text-[#0B5A8E] tabular-nums">
+                  ({summary.avgUfPct.toFixed(1)}%)
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full rounded-full bg-[#0B5A8E] transition-all duration-300"
                 style={{
@@ -733,17 +723,11 @@ export function QualityIndicatorsPage({
 
             <div className="mt-3 space-y-1 text-xs text-slate-600">
               <div className="flex items-center justify-between">
-                <span>Rata-rata Target UFG</span>
+                <span>Rata-rata Target</span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
                   {summary.avgTargetUfMl !== null
                     ? `${Math.round(summary.avgTargetUfMl).toLocaleString('id-ID')} mL`
                     : '-'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Total Tercapai / Target</span>
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {formatLiters(summary.totalAchievedUfMl)} / {formatLiters(summary.totalTargetUfMl)} L
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -752,46 +736,30 @@ export function QualityIndicatorsPage({
                   {summary.ufTargetMetCount} / {summary.ufMeasuredCount} sesi
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Toleransi ≥ 90% Target</span>
-                <span className="font-mono tabular-nums">
-                  {summary.ufTarget90Count} / {summary.ufMeasuredCount} sesi
-                </span>
-              </div>
             </div>
-          </div>
-
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => openDataModal('UFG')}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#0B5A8E] transition-colors hover:bg-sky-100 whitespace-nowrap"
-            >
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              BUKA DATA
-            </button>
           </div>
         </div>
 
         {/* 2. KT/V */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Adekuasi Dialisis (KT/V)
-                </p>
-                <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {summary.avgKtv !== null ? summary.avgKtv.toFixed(2) : '-'}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Rata-rata KT/V per sesi</p>
-              </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                <Target className="h-4.5 w-4.5" />
-              </span>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-600">Adekuasi Dialisis (KT/V)</p>
+              <button
+                type="button"
+                onClick={() => openDataModal('KTV')}
+                className="inline-flex items-center gap-0.5 text-xs font-semibold text-emerald-700 hover:underline shrink-0"
+              >
+                Lihat Data
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+              {summary.avgKtv !== null ? summary.avgKtv.toFixed(2) : '-'}
+            </p>
+
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full rounded-full bg-emerald-600 transition-all duration-300"
                 style={{
@@ -806,7 +774,7 @@ export function QualityIndicatorsPage({
 
             <div className="mt-3 space-y-1 text-xs text-slate-600">
               <div className="flex items-center justify-between">
-                <span>Adekuat (KT/V ≥ 1.8)</span>
+                <span>Adekuat (≥ 1.8)</span>
                 <span className="font-mono font-semibold text-emerald-700 tabular-nums">
                   {summary.ktvAdekuatCount} / {summary.ktvFilledCount} sesi
                   {summary.ktvFilledCount > 0
@@ -815,67 +783,41 @@ export function QualityIndicatorsPage({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Optimal (KT/V 1.5 – 1.79)</span>
-                <span className="font-mono font-semibold text-[#0B5A8E] tabular-nums">
-                  {summary.ktvOptimalCount} / {summary.ktvFilledCount} sesi
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Tidak Adekuat (KT/V &lt; 1.5)</span>
-                <span
-                  className={`font-mono font-semibold tabular-nums ${
-                    summary.ktvTidakAdekuatCount > 0 ? 'text-rose-700' : 'text-slate-500'
-                  }`}
-                >
-                  {summary.ktvTidakAdekuatCount} / {summary.ktvFilledCount} sesi
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Kelengkapan Data (Rentang)</span>
-                <span className="font-mono tabular-nums">
-                  {summary.ktvFilledCount}/{summary.totalSessions}
-                  {summary.ktvMin !== null && summary.ktvMax !== null
-                    ? ` · ${summary.ktvMin.toFixed(2)}–${summary.ktvMax.toFixed(2)}`
-                    : ''}
+                <span>Optimal (1.5–1.79) / Tidak (&lt; 1.5)</span>
+                <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                  {summary.ktvOptimalCount} /{' '}
+                  <span className={summary.ktvTidakAdekuatCount > 0 ? 'text-rose-700' : ''}>
+                    {summary.ktvTidakAdekuatCount}
+                  </span>
                 </span>
               </div>
             </div>
-          </div>
-
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => openDataModal('KTV')}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-emerald-800 transition-colors hover:bg-emerald-100 whitespace-nowrap"
-            >
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              BUKA DATA
-            </button>
           </div>
         </div>
 
         {/* 3. QB */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
           <div>
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Quick of Blood (QB / BFR)
-                </p>
-                <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-                  {summary.avgQb !== null ? `${Math.round(summary.avgQb)}` : '-'}{' '}
-                  {summary.avgQb !== null && (
-                    <span className="text-sm font-semibold text-slate-500">mL/mnt</span>
-                  )}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">Rata-rata kecepatan aliran darah</p>
-              </div>
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                <Gauge className="h-4.5 w-4.5" />
-              </span>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-xs font-semibold text-slate-600">Quick of Blood (QB / BFR)</p>
+              <button
+                type="button"
+                onClick={() => openDataModal('QB')}
+                className="inline-flex items-center gap-0.5 text-xs font-semibold text-amber-700 hover:underline shrink-0"
+              >
+                Lihat Data
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+              {summary.avgQb !== null ? `${Math.round(summary.avgQb)}` : '-'}{' '}
+              {summary.avgQb !== null && (
+                <span className="text-xs font-semibold text-slate-500">mL/mnt</span>
+              )}
+            </p>
+
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
                 className="h-full rounded-full bg-amber-500 transition-all duration-300"
                 style={{
@@ -890,7 +832,7 @@ export function QualityIndicatorsPage({
 
             <div className="mt-3 space-y-1 text-xs text-slate-600">
               <div className="flex items-center justify-between">
-                <span>Sesi QB ≥ 200 mL/mnt</span>
+                <span>QB ≥ 200 mL/mnt</span>
                 <span className="font-mono font-semibold text-emerald-700 tabular-nums">
                   {summary.qbGe200Count} / {summary.qbFilledCount} sesi
                   {summary.qbFilledCount > 0
@@ -899,32 +841,12 @@ export function QualityIndicatorsPage({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Sesi QB ≥ 250 mL/mnt</span>
+                <span>QB ≥ 250 mL/mnt</span>
                 <span className="font-mono font-semibold text-slate-900 tabular-nums">
                   {summary.qbGe250Count} / {summary.qbFilledCount} sesi
                 </span>
               </div>
-              <div className="flex items-center justify-between text-slate-500">
-                <span>Kelengkapan Data (Rentang)</span>
-                <span className="font-mono tabular-nums">
-                  {summary.qbFilledCount}/{summary.totalSessions}
-                  {summary.qbMin !== null && summary.qbMax !== null
-                    ? ` · ${Math.round(summary.qbMin)}–${Math.round(summary.qbMax)}`
-                    : ''}
-                </span>
-              </div>
             </div>
-          </div>
-
-          <div className="mt-4 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => openDataModal('QB')}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-amber-800 transition-colors hover:bg-amber-100 whitespace-nowrap"
-            >
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-              BUKA DATA
-            </button>
           </div>
         </div>
       </div>

@@ -34,6 +34,12 @@ import {
 } from '../lib/patientReportPdf';
 import { exportPatientServicesExcel, exportPatientSoapExcel } from '../lib/excelExport';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
+import { ExportMenuButton } from '../components/ui/ExportMenuButton';
+import {
+  PatientTrendChart,
+  type PatientTrendPoint,
+} from '../components/reports/PatientTrendChart';
+import { parseBpPair } from '../lib/clinicalAlerts';
 import type {
   DoctorScheduleEntry,
   LogbookEntry,
@@ -322,6 +328,77 @@ export function PatientReportsPage({
       transfusionCount,
       epoCount,
     };
+  }, [selectedPatientId, periodServices]);
+
+  const patientTrendPoints = useMemo<PatientTrendPoint[]>(() => {
+    if (selectedPatientId === 'ALL' || periodServices.length === 0) return [];
+    const sorted = [...periodServices].sort((a, b) => {
+      const dCmp = a.date.localeCompare(b.date);
+      if (dCmp !== 0) return dCmp;
+      return (SHIFT_SORT_ORDER[a.shift] || 9) - (SHIFT_SORT_ORDER[b.shift] || 9);
+    });
+
+    return sorted.map((s) => {
+      const sec3 = s.wizardDetails?.section3;
+      const sec4 = s.wizardDetails?.section4;
+      const sec6 = s.wizardDetails?.section6;
+      const dryW = sec3?.dryWeight && sec3.dryWeight > 0 ? sec3.dryWeight : null;
+      const preW = s.preWeight > 0 ? s.preWeight : null;
+      const postW = s.postWeight > 0 ? s.postWeight : null;
+      const idwgKg = preW !== null && dryW !== null ? preW - dryW : null;
+
+      const preBp = parseBpPair(s.preBp);
+      const postBp = parseBpPair(s.postBp);
+
+      let intraMinSys: number | null = null;
+      let intraMinDia: number | null = null;
+      if (sec4?.intraObservations && sec4.intraObservations.length > 0) {
+        for (const obs of sec4.intraObservations) {
+          const sys = obs.systolic?.trim() ? Number(obs.systolic.trim()) : NaN;
+          const dia = obs.diastolic?.trim() ? Number(obs.diastolic.trim()) : NaN;
+          if (!Number.isNaN(sys) && sys > 0) {
+            if (intraMinSys === null || sys < intraMinSys) {
+              intraMinSys = sys;
+              intraMinDia = !Number.isNaN(dia) && dia > 0 ? dia : null;
+            }
+          }
+        }
+      } else if (sec4?.intraSystolicBp?.trim()) {
+        const sys = Number(sec4.intraSystolicBp.trim());
+        const dia = sec4.intraDiastolicBp?.trim() ? Number(sec4.intraDiastolicBp.trim()) : NaN;
+        if (!Number.isNaN(sys) && sys > 0) {
+          intraMinSys = sys;
+          intraMinDia = !Number.isNaN(dia) && dia > 0 ? dia : null;
+        }
+      }
+
+      const parsedKtv = sec6?.ktv ? Number(String(sec6.ktv).replace(',', '.')) : NaN;
+      const hasComplication =
+        (sec4?.complicationIncidents?.length || 0) > 0 ||
+        (Boolean(s.complications) &&
+          !/^tidak ada\b/i.test(s.complications.trim()) &&
+          s.complications.trim() !== '-');
+
+      return {
+        id: s.id,
+        date: s.date,
+        shift: s.shift,
+        preWeight: preW,
+        postWeight: postW,
+        dryWeight: dryW,
+        idwgKg,
+        preSys: preBp.systolic,
+        preDia: preBp.diastolic,
+        intraMinSys,
+        intraMinDia,
+        postSys: postBp.systolic,
+        postDia: postBp.diastolic,
+        ufGoal: s.ufGoal > 0 ? Number(s.ufGoal) : null,
+        ufAchieved: s.ufAchieved >= 0 ? Number(s.ufAchieved) : null,
+        ktv: !Number.isNaN(parsedKtv) && parsedKtv > 0 ? parsedKtv : null,
+        hasComplication,
+      };
+    });
   }, [selectedPatientId, periodServices]);
 
   const shiftFilteredServices = useMemo(() => {
@@ -921,66 +998,63 @@ export function PatientReportsPage({
   return (
     <div className="space-y-4 print:space-y-0">
       {/* Top Toolbar */}
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="no-print flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900">
             {isNurseView
-              ? 'Laporan Detail Pelayanan & Perkembangan Pasien'
-              : 'Laporan Pasien: Detail Pelayanan Asuhan Keperawatan & Medis'}
+              ? 'Laporan Pelayanan & Perkembangan Pasien'
+              : 'Laporan Pelayanan Pasien'}
           </h2>
-          <p className="text-xs text-slate-500">
-            Rekapitulasi detail asuhan keperawatan dan medis pasien per shift, lengkap dengan ekspor tabel dan catatan SOAP.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Cetak Langsung (F4 Landscape - Otomatis 1-2 Halaman)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Printer className="h-4 w-4" />
-            Cetak
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadPatientPdf}
-            disabled={downloadingPdf}
-            title={`Unduh PDF Resmi A3 — 2 Halaman (${printDocumentTitle}.pdf)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileDown className="h-4 w-4" />
-            {downloadingPdf ? 'Membuat PDF...' : 'Download PDF'}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadPatientMobilePdf}
-            disabled={downloadingMobilePdf}
-            title={`Unduh PDF Mobile Portrait (${printDocumentTitle}-Mobile.pdf)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-[#0B5A8E] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <Smartphone className="h-4 w-4" />
-            {downloadingMobilePdf ? 'Membuat PDF...' : 'PDF Mobile'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExportExcel()}
-            disabled={exportingExcel}
-            title={`Unduh Excel (.xlsx) (${printDocumentTitle}.xlsx)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            {exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel'}
-          </button>
+          <ExportMenuButton
+            busy={downloadingPdf || downloadingMobilePdf || exportingExcel}
+            busyLabel="Menyiapkan..."
+            items={[
+              {
+                id: 'print',
+                label: 'Cetak Langsung',
+                hint: 'F4 Landscape (1–2 halaman)',
+                icon: Printer,
+                onClick: handlePrint,
+              },
+              {
+                id: 'pdf-a3',
+                label: downloadingPdf ? 'Membuat PDF...' : 'Download PDF Resmi',
+                hint: 'Layout A3 Landscape',
+                icon: FileDown,
+                onClick: handleDownloadPatientPdf,
+                disabled: downloadingPdf,
+              },
+              {
+                id: 'pdf-mobile',
+                label: downloadingMobilePdf ? 'Membuat PDF...' : 'PDF Mobile',
+                hint: 'Portrait ringkas untuk HP',
+                icon: Smartphone,
+                onClick: handleDownloadPatientMobilePdf,
+                disabled: downloadingMobilePdf,
+                tone: 'sky',
+              },
+              {
+                id: 'excel',
+                label: exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel (.xlsx)',
+                hint: 'Spreadsheet detail pelayanan',
+                icon: FileSpreadsheet,
+                onClick: () => void handleExportExcel(),
+                disabled: exportingExcel,
+                tone: 'emerald',
+              },
+            ]}
+          />
           {userProfile?.role !== 'Managerial' &&
             userProfile?.role !== 'Koordinator Unit Hemodialisa' && (
             <button
               type="button"
               onClick={handleOpenSoapModal}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#094a75] whitespace-nowrap"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#094a75] whitespace-nowrap"
             >
               <Plus className="h-4 w-4" />
-              Tambah Catatan SOAP
+              Catatan SOAP
             </button>
           )}
         </div>
@@ -1141,65 +1215,74 @@ export function PatientReportsPage({
               Belum ada sesi dialisis tercatat untuk {selectedPatientObj.fullName} pada periode ini.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
-              <div>
-                <p className="text-[11px] text-slate-500">Jumlah Sesi</p>
-                <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
-                  {patientTrendSummary.sessionsCount} Sesi
-                </p>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 text-xs">
+                <div>
+                  <p className="text-[11px] text-slate-500">Jumlah Sesi</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
+                    {patientTrendSummary.sessionsCount} Sesi
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Rata-rata IDWG</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
+                    {patientTrendSummary.avgIdwg !== null
+                      ? `${patientTrendSummary.avgIdwg >= 0 ? '+' : ''}${formatNumId(
+                          patientTrendSummary.avgIdwg,
+                          1
+                        )} kg`
+                      : '-'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Rata-rata UF / Target</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
+                    {patientTrendSummary.avgUfAchieved !== null
+                      ? `${formatIntId(patientTrendSummary.avgUfAchieved)} / ${formatIntId(
+                          patientTrendSummary.avgUfGoal
+                        )} ml`
+                      : '-'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Durasi &amp; Kt/V</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
+                    {patientTrendSummary.avgDuration !== null
+                      ? `${formatNumId(patientTrendSummary.avgDuration, 1)} jam`
+                      : '-'}{' '}
+                    ·{' '}
+                    {patientTrendSummary.avgKtv !== null
+                      ? formatNumId(patientTrendSummary.avgKtv, 2)
+                      : '-'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Komplikasi Intra-HD</p>
+                  <p
+                    className={`mt-0.5 font-mono font-bold tabular-nums ${
+                      patientTrendSummary.complicationCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {patientTrendSummary.complicationCount > 0
+                      ? `${patientTrendSummary.complicationCount}x (${patientTrendSummary.lastComplication})`
+                      : 'Nihil'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-slate-500">Transfusi &amp; EPO</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
+                    {patientTrendSummary.transfusionCount} Transfusi · {patientTrendSummary.epoCount}{' '}
+                    EPO
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Rata-rata IDWG</p>
-                <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
-                  {patientTrendSummary.avgIdwg !== null
-                    ? `${patientTrendSummary.avgIdwg >= 0 ? '+' : ''}${formatNumId(
-                        patientTrendSummary.avgIdwg,
-                        1
-                      )} kg`
-                    : '-'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Rata-rata UF / Target</p>
-                <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
-                  {patientTrendSummary.avgUfAchieved !== null
-                    ? `${formatIntId(patientTrendSummary.avgUfAchieved)} / ${formatIntId(
-                        patientTrendSummary.avgUfGoal
-                      )} ml`
-                    : '-'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Durasi &amp; Kt/V</p>
-                <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
-                  {patientTrendSummary.avgDuration !== null
-                    ? `${formatNumId(patientTrendSummary.avgDuration, 1)} jam`
-                    : '-'}{' '}
-                  ·{' '}
-                  {patientTrendSummary.avgKtv !== null
-                    ? formatNumId(patientTrendSummary.avgKtv, 2)
-                    : '-'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Komplikasi Intra-HD</p>
-                <p
-                  className={`mt-0.5 font-mono font-bold tabular-nums ${
-                    patientTrendSummary.complicationCount > 0 ? 'text-rose-700' : 'text-emerald-700'
-                  }`}
-                >
-                  {patientTrendSummary.complicationCount > 0
-                    ? `${patientTrendSummary.complicationCount}x (${patientTrendSummary.lastComplication})`
-                    : 'Nihil'}
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-500">Transfusi &amp; EPO</p>
-                <p className="mt-0.5 font-mono font-bold text-slate-900 tabular-nums">
-                  {patientTrendSummary.transfusionCount} Transfusi · {patientTrendSummary.epoCount}{' '}
-                  EPO
-                </p>
-              </div>
+
+              <PatientTrendChart
+                points={patientTrendPoints}
+                patientName={selectedPatientObj.fullName}
+                isSingleDayMode={Boolean(dateFilter)}
+                onExpandToMonth={() => setDateFilter('')}
+              />
             </div>
           )}
         </div>

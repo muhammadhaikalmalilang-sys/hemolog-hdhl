@@ -28,6 +28,7 @@ import {
 } from '../lib/formatters';
 import { exportMonthlyMatrixExcel, exportMonthlyRecapExcel } from '../lib/excelExport';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
+import { ExportMenuButton } from '../components/ui/ExportMenuButton';
 import { ShiftBadge, VerificationBadge } from '../components/ui/StatusBadge';
 import {
   DEFAULT_LOGBOOK_TEMPLATE,
@@ -1264,35 +1265,28 @@ export function MonthlyReportsPage({
       <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900">
-            Laporan Bulanan Logbook Pasien Kelolaan Perawat
+            Laporan Bulanan Logbook Perawat
           </h2>
           <p className="text-xs text-slate-500">
-            Rekap matriks {formatMonthLabel(monthKey)} dari logbook berstatus Approved dengan pengesahan akhir oleh Kepala Ruang.
+            Periode {formatMonthLabel(monthKey)} · Data terverifikasi (Approved)
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {!isNurseOnly && viewMode === 'matrix' && (
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="monthly-nurse-select"
-                className="text-[11px] font-semibold text-slate-600 whitespace-nowrap"
-              >
-                Perawat:
-              </label>
-              <select
-                id="monthly-nurse-select"
-                value={effectiveNurseId}
-                onChange={(e) => setSelectedNurseId(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-[#0B5A8E] focus:outline-none min-w-[220px]"
-              >
-                {nurseOptions.map((n) => (
-                  <option key={n.uid} value={n.uid}>
-                    {n.fullName} ({n.role}) — {n.verifiedCount} terverifikasi
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              id="monthly-nurse-select"
+              aria-label="Pilih Perawat"
+              value={effectiveNurseId}
+              onChange={(e) => setSelectedNurseId(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-[#0B5A8E] focus:outline-none min-w-[200px]"
+            >
+              {nurseOptions.map((n) => (
+                <option key={n.uid} value={n.uid}>
+                  {n.fullName} ({n.role}) — {n.verifiedCount}
+                </option>
+              ))}
+            </select>
           )}
 
           <input
@@ -1303,42 +1297,41 @@ export function MonthlyReportsPage({
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
           />
 
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Cetak Langsung (F4 Landscape - 1 Halaman Penuh)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Printer className="h-4 w-4" />
-            Cetak
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleDownloadPdf()}
-            disabled={downloadingPdf}
-            title={`Unduh PDF (${printDocumentTitle}.pdf)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileDown className="h-4 w-4" />
-            {downloadingPdf ? 'Membuat PDF...' : 'Download PDF'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleExportExcel()}
-            disabled={exportingExcel}
-            title="Unduh Excel (.xlsx)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            {exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel'}
-          </button>
+          <ExportMenuButton
+            busy={downloadingPdf || exportingExcel}
+            busyLabel="Menyiapkan..."
+            items={[
+              {
+                id: 'print',
+                label: 'Cetak Langsung',
+                hint: 'F4 Landscape (1 halaman)',
+                icon: Printer,
+                onClick: handlePrint,
+              },
+              {
+                id: 'pdf',
+                label: downloadingPdf ? 'Membuat PDF...' : 'Download PDF',
+                hint: 'Matriks F4 Landscape',
+                icon: FileDown,
+                onClick: () => void handleDownloadPdf(),
+                disabled: downloadingPdf,
+              },
+              {
+                id: 'excel',
+                label: exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel (.xlsx)',
+                hint: 'Spreadsheet matriks bulanan',
+                icon: FileSpreadsheet,
+                onClick: () => void handleExportExcel(),
+                disabled: exportingExcel,
+                tone: 'emerald',
+              },
+            ]}
+          />
 
           <button
             type="button"
             onClick={() => setViewMode((prev) => (prev === 'recap' ? 'matrix' : 'recap'))}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
               viewMode === 'recap'
                 ? 'bg-[#164b75] text-white hover:bg-[#103a5c]'
                 : 'bg-[#0B5A8E] text-white hover:bg-[#094a75]'
@@ -1347,12 +1340,12 @@ export function MonthlyReportsPage({
             {viewMode === 'recap' ? (
               <>
                 <ArrowLeft className="h-4 w-4" />
-                Kembali ke Matriks 1–{daysInMonth.length}
+                Matriks 1–{daysInMonth.length}
               </>
             ) : (
               <>
                 <BarChart3 className="h-4 w-4" />
-                Persentase Capaian Bulanan
+                Rekap Capaian
               </>
             )}
           </button>

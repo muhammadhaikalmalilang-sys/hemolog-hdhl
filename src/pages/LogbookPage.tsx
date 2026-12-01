@@ -11,7 +11,6 @@ import {
   Pencil,
   RotateCcw,
   Search,
-  Stethoscope,
   Trash2,
   UserPlus,
   Users,
@@ -110,11 +109,6 @@ interface QueuedPatientSlot {
   confirmedInLocks?: boolean;
 }
 
-const SHIFT_TIME_LABEL: Record<ShiftType, string> = {
-  Pagi: '07.00–14.00 WIB',
-  Siang: '12.00–19.00 WIB',
-  Malam: '21.00–07.00 WIB',
-};
 
 const ROLE_SHORT_CODE: Record<UserRole, string> = {
   Administrator: 'ADM',
@@ -1368,46 +1362,28 @@ export function LogbookPage({
 
   return (
     <div className="space-y-4">
-      {/* Top Workspace Header Matching Screenshot */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <h2 className="font-display text-xl font-extrabold tracking-tight text-slate-900 uppercase">
-            {isAdminMaster ? 'MASTER LOGBOOK & KATEGORI TINDAKAN' : 'LOGBOOK'}
+      {/* Top Workspace Header */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-0.5">
+          <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+            {isAdminMaster ? 'Master Logbook & Kategori Tindakan' : 'Logbook'}
           </h2>
-          {isAdminMaster ? (
-            <p className="text-xs text-slate-600">
-              Kelola seluruh arsip logbook unit, kategori tindakan HD, dan template formulir.
-            </p>
-          ) : (
-            <p className="text-xs text-slate-700 leading-relaxed">
+          {!isAdminMaster && (
+            <p className="text-xs text-slate-600 leading-relaxed">
               <span>
-                Hari {inputDayName},{' '}
-                <strong className="font-semibold text-slate-900">{formatDateId(inputDate)}</strong>
+                {inputDayName}, <strong className="font-semibold text-slate-900">{formatDateId(inputDate)}</strong>
               </span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
-              <span className="font-medium">
-                Shift {activeShift} ({SHIFT_TIME_LABEL[activeShift]})
-              </span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
-              <span>
-                Jadwal Matriks:{' '}
-                <strong className="font-semibold text-[#0B5A8E]">{matrixStatusText}</strong>
-              </span>
-              <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                Pasien Terinput Shift Ini:{' '}
-                <strong className="font-bold text-slate-900">
-                  {totalShiftSubmittedCount} Pasien
-                </strong>
-              </span>
-              <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-                <Clock className="h-3.5 w-3.5 text-[#0B5A8E] shrink-0" />
-                <span>
-                  Batas Ajukan Verifikasi WIB: Shift Pagi{' '}
-                  <strong className="font-mono">{SUBMISSION_WINDOW_WIB.Pagi.label}</strong> · Shift Siang{' '}
-                  <strong className="font-mono">{SUBMISSION_WINDOW_WIB.Siang.label}</strong> · Sekarang{' '}
-                  <strong className="font-mono text-[#0B5A8E]">{wibTimeLabel}</strong>
-                </span>
+              <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+              <span>Shift {activeShift}</span>
+              <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+              <span className="font-medium text-[#0B5A8E]">{matrixStatusText}</span>
+              <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
+              <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                WIB {wibTimeLabel} (Ajukan:{' '}
+                {activeShift === 'Malam'
+                  ? '21.00 – 07.00 WIB'
+                  : SUBMISSION_WINDOW_WIB[activeShift].label}
+                )
               </span>
             </p>
           )}
@@ -1418,10 +1394,10 @@ export function LogbookPage({
             <button
               type="button"
               onClick={() => setShowTemplateEditor(true)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0B5A8E] px-4 py-2 text-xs font-bold tracking-wide uppercase text-white shadow-xs hover:bg-[#094a75] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#094a75] transition-colors whitespace-nowrap shrink-0"
             >
               <Pencil className="h-3.5 w-3.5" />
-              EDIT LOGBOOK
+              Edit Template
             </button>
           </div>
         ) : (
@@ -1435,23 +1411,23 @@ export function LogbookPage({
                   setQueuedSlots([]);
                   setShowScheduleEditor(false);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-100 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Kembali ke Hari Ini ({formatDateId(todayDate)})
+                Hari Ini ({formatDateId(todayDate)})
               </button>
             )}
             <button
               type="button"
               onClick={() => setShowScheduleEditor((v) => !v)}
-              className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-bold tracking-wide uppercase transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 showScheduleEditor
                   ? 'border-[#0B5A8E] bg-[#0B5A8E] text-white'
-                  : 'border-slate-300 bg-white text-[#0e3a53] hover:bg-slate-50'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <Calendar className="h-3.5 w-3.5" />
-              RUBAH JADWAL
+              Ubah Jadwal
             </button>
           </div>
         )}
@@ -1743,198 +1719,157 @@ export function LogbookPage({
         <>
           {!isAdminMaster && (
             <>
-              {/* Real-Time Shift Progress Strip */}
-              <section className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-bold text-slate-900">
-                      Progres Shift {activeShift}
-                    </span>
-                    <span className="text-slate-300" aria-hidden="true">·</span>
-                    <span className="font-mono font-semibold text-teal-700 tabular-nums">
-                      {nurseShiftProgress.scheduledTotal > 0
-                        ? `${nurseShiftProgress.scheduledCoveredCount}/${nurseShiftProgress.scheduledTotal} Pasien Terjadwal Terinput`
-                        : `${nurseShiftProgress.totalSubmitted} Pasien Terinput`}
-                    </span>
-                    {nurseShiftProgress.remainingScheduledCount > 0 && (
-                      <>
-                        <span className="text-slate-300" aria-hidden="true">·</span>
-                        <span className="font-mono text-amber-700 tabular-nums">
-                          Sisa {nurseShiftProgress.remainingScheduledCount} belum diinput
-                        </span>
-                      </>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums">
-                    <span className="text-emerald-700">
-                      Approved: <strong>{nurseShiftProgress.approved}</strong>
-                    </span>
-                    <span className="text-amber-700">
-                      Menunggu Verifikasi: <strong>{nurseShiftProgress.pending}</strong>
-                    </span>
-                    {nurseShiftProgress.draftOrRevision > 0 && (
-                      <span className="text-slate-600">
-                        Draft/Revisi: <strong>{nurseShiftProgress.draftOrRevision}</strong>
+              {/* Unified Shift Progress & Tim Medis Card */}
+              <section className="rounded-xl border border-slate-200/90 bg-white shadow-xs divide-y divide-slate-100">
+                <div className="px-4 py-2.5 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-bold text-slate-900">Progres Shift {activeShift}</span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span className="font-mono font-semibold text-teal-700 tabular-nums">
+                        {nurseShiftProgress.scheduledTotal > 0
+                          ? `${nurseShiftProgress.scheduledCoveredCount}/${nurseShiftProgress.scheduledTotal} Terjadwal`
+                          : `${nurseShiftProgress.totalSubmitted} Pasien`}
                       </span>
-                    )}
-                    <strong className="text-slate-900">{nurseShiftProgress.pct}%</strong>
+                      {nurseShiftProgress.remainingScheduledCount > 0 && (
+                        <>
+                          <span className="text-slate-300" aria-hidden="true">·</span>
+                          <span className="font-mono text-amber-700 tabular-nums">
+                            {nurseShiftProgress.remainingScheduledCount} sisa
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums">
+                      <span className="text-emerald-700">
+                        Approved: <strong>{nurseShiftProgress.approved}</strong>
+                      </span>
+                      <span className="text-amber-700">
+                        Pending: <strong>{nurseShiftProgress.pending}</strong>
+                      </span>
+                      {nurseShiftProgress.draftOrRevision > 0 && (
+                        <span>
+                          Draft/Revisi: <strong>{nurseShiftProgress.draftOrRevision}</strong>
+                        </span>
+                      )}
+                      <strong className="text-slate-900">{nurseShiftProgress.pct}%</strong>
+                    </div>
+                  </div>
+                  <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className="h-full rounded-full bg-teal-600 transition-all duration-300"
+                      style={{ width: `${nurseShiftProgress.pct}%` }}
+                    />
                   </div>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-teal-600 transition-all duration-300"
-                    style={{ width: `${nurseShiftProgress.pct}%` }}
-                  />
-                </div>
-              </section>
 
-              {/* CARD 1: Tim Medis Berdinas Shift {activeShift} (Collapsible) */}
-              <section className="rounded-xl border border-slate-200/90 bg-white/95 p-4 shadow-sm space-y-3.5">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-50 border border-sky-100 text-[#0B5A8E]">
-                      <Stethoscope className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <h3 className="font-display text-xs sm:text-sm font-bold text-slate-900">
-                          Tim Medis Shift {activeShift}
-                        </h3>
-                        <span className="text-[11px] font-medium text-[#0B5A8E]">
-                          ·{' '}
-                          {doctorScheduleForSlot
-                            ? 'Otomatis dari Jadwal Dokter'
-                            : 'Default Dokter Unit'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600 truncate">
-                        DPJP:{' '}
-                        <strong className="font-semibold text-slate-900">
-                          {resolvedDpjpName}
-                        </strong>
-                        <span className="mx-1.5 text-slate-300" aria-hidden="true">·</span>
-                        Dokter Jaga:{' '}
-                        <strong className="font-semibold text-slate-900">
+                {/* Tim Medis Row */}
+                <div className="px-4 py-2.5 space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                      <span className="font-semibold text-slate-900">Tim Medis:</span>
+                      <span>
+                        DPJP <strong className="text-slate-900">{resolvedDpjpName}</strong>
+                      </span>
+                      <span className="text-slate-300" aria-hidden="true">·</span>
+                      <span>
+                        Dokter Jaga{' '}
+                        <strong className="text-slate-900">
                           {resolvedDutyDoctorName || 'Belum diatur'}
                         </strong>
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowMedicalTeamEditor((v) => !v)}
-                    className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    {showMedicalTeamEditor ? 'Tutup Pengaturan' : 'Ubah Tim Medis'}
-                  </button>
-                </div>
-
-                {showMedicalTeamEditor && (
-                  <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-3.5 md:grid-cols-2">
-                    {/* Left Doctor Box: DPJP */}
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800">
-                          Dokter DPJP Unit Hemodialisis
-                        </span>
-                        <span className="text-[10px] font-bold tracking-wider text-[#0B5A8E] uppercase whitespace-nowrap">
-                          KONSULEN NEFROLOGI
-                        </span>
-                      </div>
-                      <select
-                        value={resolvedDpjpId}
-                        onChange={(e) => setDpjpOverride(e.target.value)}
-                        aria-label="Dokter DPJP Unit Hemodialisis"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
-                      >
-                        {dpjpDoctors.length === 0 ? (
-                          <option value="">-- Belum ada data Dokter DPJP aktif --</option>
-                        ) : (
-                          dpjpDoctors.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.fullName}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                      <p className="text-[11px] text-slate-500">
-                        Penanggung jawab medis resep HD, target UF Goal, dan advis klinis.
-                      </p>
-                    </div>
-
-                    {/* Right Doctor Box: Duty Doctor */}
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800">
-                          Dokter Jaga Ruangan (Duty Doctor)
-                        </span>
-                        <span className="text-[10px] font-bold tracking-wider text-emerald-700 uppercase whitespace-nowrap">
-                          STANDBY SHIFT {activeShift.toUpperCase()}
-                        </span>
-                      </div>
-                      <select
-                        value={resolvedDutyDoctorId}
-                        onChange={(e) => setDutyDoctorOverride(e.target.value)}
-                        aria-label="Dokter Jaga Ruangan"
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
-                      >
-                        {dutyDoctors.length === 0 ? (
-                          <option value="">-- Belum ada data Dokter Umum aktif --</option>
-                        ) : (
-                          dutyDoctors.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.fullName}
-                            </option>
-                          ))
-                        )}
-                        <option value="__manual__">Input Manual Nama Dokter Jaga...</option>
-                      </select>
-                      {resolvedDutyDoctorId === '__manual__' && (
-                        <input
-                          type="text"
-                          value={manualDutyDoctorName}
-                          onChange={(e) => setManualDutyDoctorName(e.target.value)}
-                          placeholder="Ketik nama Dokter Jaga..."
-                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
-                        />
-                      )}
-                      <p className="text-[11px] text-slate-500">
-                        Dokter siaga onsite untuk kegawatdaruratan dan komunikasi TBAK intra-HD.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* CARD 2: Input Pasien ke Logbook Shift {activeShift} */}
-              <section className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-sm space-y-4">
-                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span className="font-bold text-[#0B5A8E]">Langkah 1 dari 2</span>
-                      <span className="text-slate-300" aria-hidden="true">·</span>
-                      <span className="text-slate-600 tabular-nums">
-                        Terjadwal Hari {inputDayName} Shift {activeShift}:{' '}
-                        <strong className="text-slate-900">
-                          {scheduledPatientsForSlot.length} Pasien
-                        </strong>
                       </span>
                     </div>
-                    <h3 className="mt-0.5 font-display text-base font-bold text-slate-900">
-                      Input Pasien ke Logbook Shift {activeShift}
-                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowMedicalTeamEditor((v) => !v)}
+                      className="inline-flex items-center gap-1.5 self-start sm:self-center rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      {showMedicalTeamEditor ? 'Selesai' : 'Ubah Tim Medis'}
+                    </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {showMedicalTeamEditor && (
+                    <div className="grid grid-cols-1 gap-3.5 border-t border-slate-100 pt-3 md:grid-cols-2 md:gap-0 md:divide-x md:divide-slate-200/80">
+                      <div className="space-y-1.5 md:pr-4">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Dokter DPJP Unit HD
+                        </label>
+                        <select
+                          value={resolvedDpjpId}
+                          onChange={(e) => setDpjpOverride(e.target.value)}
+                          aria-label="Dokter DPJP Unit Hemodialisis"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
+                        >
+                          {dpjpDoctors.length === 0 ? (
+                            <option value="">-- Belum ada Dokter DPJP aktif --</option>
+                          ) : (
+                            dpjpDoctors.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.fullName}
+                              </option>
+                            ))
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 md:pl-4">
+                        <label className="block text-[11px] font-semibold text-slate-700">
+                          Dokter Jaga Ruangan
+                        </label>
+                        <select
+                          value={resolvedDutyDoctorId}
+                          onChange={(e) => setDutyDoctorOverride(e.target.value)}
+                          aria-label="Dokter Jaga Ruangan"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
+                        >
+                          {dutyDoctors.length === 0 ? (
+                            <option value="">-- Belum ada Dokter Umum aktif --</option>
+                          ) : (
+                            dutyDoctors.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.fullName}
+                              </option>
+                            ))
+                          )}
+                          <option value="__manual__">Input Manual Nama Dokter Jaga...</option>
+                        </select>
+                        {resolvedDutyDoctorId === '__manual__' && (
+                          <input
+                            type="text"
+                            value={manualDutyDoctorName}
+                            onChange={(e) => setManualDutyDoctorName(e.target.value)}
+                            placeholder="Ketik nama Dokter Jaga..."
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Input Pasien ke Logbook Shift {activeShift} */}
+              <section className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-4">
+                <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                      Input Pasien Shift {activeShift}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      Terjadwal {inputDayName} Shift {activeShift}: {scheduledPatientsForSlot.length} pasien
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {canQuickAddPatient && (
                       <button
                         type="button"
                         onClick={() => setShowAddPatientModal(true)}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#0e3a53] px-4 py-2 text-xs font-bold text-white hover:bg-[#09293b] whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e3a53] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#09293b] whitespace-nowrap shrink-0"
                       >
                         <UserPlus className="h-3.5 w-3.5" />
-                        + PASIEN BARU
+                        Pasien Baru
                       </button>
                     )}
                     <button
@@ -1944,16 +1879,14 @@ export function LogbookPage({
                         setSelectedDropdownPatientId('');
                         setPickerFeedback(null);
                       }}
-                      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                         includeOutsideShift
                           ? 'bg-teal-700 text-white ring-2 ring-teal-500/30'
                           : 'bg-teal-600 text-white hover:bg-teal-700'
                       }`}
                     >
                       <CalendarPlus className="h-3.5 w-3.5" />
-                      {includeOutsideShift
-                        ? 'Tampilkan Jadwal Shift Ini Saja'
-                        : 'Tambah Pasien Reschedule (Di Luar Shift)'}
+                      {includeOutsideShift ? 'Jadwal Shift Ini' : 'Pasien Luar Shift'}
                     </button>
                   </div>
                 </div>
@@ -1965,53 +1898,46 @@ export function LogbookPage({
                         ? `Data Pasien Terdaftar — Semua Pasien Aktif (Mode Reschedule / Di Luar Shift)`
                         : `Data Pasien Terdaftar — Daftar Pasien Hari ${inputDayName} Shift ${activeShift}`}
                     </label>
-                    <select
-                      value={selectedDropdownPatientId}
-                      onChange={(e) => handleSelectPatientDropdown(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-[#0B5A8E] focus:outline-none"
-                    >
-                      <option value="">
-                        {dropdownPatientPool.length === 0
-                          ? `-- Belum ada pasien terjadwal pada Hari ${inputDayName} Shift ${activeShift} --`
+                    {(() => {
+                      const availablePatients = dropdownPatientPool.filter(
+                        (p) =>
+                          !lockedPatientsForInputDate.has(p.id) &&
+                          !queuedPatientIdSet.has(p.id)
+                      );
+                      const emptyLabel =
+                        dropdownPatientPool.length === 0
+                          ? includeOutsideShift
+                            ? '-- Belum ada pasien aktif yang cocok --'
+                            : `-- Belum ada pasien terjadwal pada Hari ${inputDayName} Shift ${activeShift} --`
+                          : availablePatients.length === 0
+                          ? `-- Semua pasien ${
+                              includeOutsideShift
+                                ? 'aktif'
+                                : `Hari ${inputDayName} Shift ${activeShift}`
+                            } sudah dipilih --`
                           : `-- Pilih pasien ${
                               includeOutsideShift
                                 ? 'aktif'
                                 : `Hari ${inputDayName} Shift ${activeShift}`
-                            } (${
-                              dropdownPatientPool.filter(
-                                (p) =>
-                                  !lockedPatientsForInputDate.has(p.id) &&
-                                  !queuedPatientIdSet.has(p.id)
-                              ).length
-                            } tersedia) --`}
-                      </option>
-                      {dropdownPatientPool.map((pat) => {
-                        const lockInfo = lockedPatientsForInputDate.get(pat.id);
-                        const isLockedByOther = Boolean(
-                          lockInfo && lockInfo.nurseId !== userProfile?.uid
-                        );
-                        const isAlreadyQueued = queuedPatientIdSet.has(pat.id);
-                        const suffix = isLockedByOther
-                          ? ` [Sudah diinput: ${lockInfo?.nurseName}]`
-                          : isAlreadyQueued
-                          ? ' [Sudah di daftar]'
-                          : lockInfo
-                          ? ' [Sudah diinput]'
-                          : '';
-                        return (
-                          <option
-                            key={pat.id}
-                            value={pat.id}
-                            disabled={isLockedByOther || isAlreadyQueued}
-                          >
-                            {pat.fullName} — RM {pat.mrn} · {pat.vascularAccess} ·{' '}
-                            {!isRegularPatient(pat) ? '[Non-Reguler] ' : ''}
-                            {pat.routineSchedule}
-                            {suffix}
-                          </option>
-                        );
-                      })}
-                    </select>
+                            } (${availablePatients.length} tersedia) --`;
+
+                      return (
+                        <select
+                          value={selectedDropdownPatientId}
+                          onChange={(e) => handleSelectPatientDropdown(e.target.value)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-800 focus:border-[#0B5A8E] focus:outline-none"
+                        >
+                          <option value="">{emptyLabel}</option>
+                          {availablePatients.map((pat) => (
+                            <option key={pat.id} value={pat.id}>
+                              {pat.fullName} — RM {pat.mrn} · {pat.vascularAccess} ·{' '}
+                              {!isRegularPatient(pat) ? '[Non-Reguler] ' : ''}
+                              {pat.routineSchedule}
+                            </option>
+                          ))}
+                        </select>
+                      );
+                    })()}
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
@@ -2053,42 +1979,33 @@ export function LogbookPage({
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Mesin / Bed HD
                       </label>
-                      <select
-                        value={resolvedDraftMachineId}
-                        onChange={(e) => {
-                          setDraftMachineId(e.target.value);
-                          setPickerFeedback(null);
-                        }}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
-                      >
-                        {availableMachineOptions.length === 0 ? (
-                          <option value="">-- Belum ada mesin --</option>
-                        ) : (
-                          <>
-                            {!resolvedDraftMachineId && (
+                      {(() => {
+                        const unusedMachineOptions = availableMachineOptions.filter(
+                          (m) => !lockedMachinesForSlot.has(m.id)
+                        );
+                        return (
+                          <select
+                            value={resolvedDraftMachineId}
+                            onChange={(e) => {
+                              setDraftMachineId(e.target.value);
+                              setPickerFeedback(null);
+                            }}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-[#0B5A8E] focus:outline-none"
+                          >
+                            {availableMachineOptions.length === 0 ? (
+                              <option value="">-- Belum ada mesin --</option>
+                            ) : unusedMachineOptions.length === 0 ? (
                               <option value="">-- Semua mesin/bed terpakai --</option>
-                            )}
-                            {availableMachineOptions.map((m) => {
-                              const lock = lockedMachinesForSlot.get(m.id);
-                              const isLockedByOther = Boolean(
-                                lock && lock.nurseId !== userProfile?.uid
-                              );
-                              const isUsedInSlot = Boolean(lock);
-                              const suffix = isLockedByOther
-                                ? ` [Dipakai: ${lock?.nurseName}]`
-                                : isUsedInSlot
-                                ? ` [Dipilih: ${lock?.patientName}]`
-                                : '';
-                              return (
-                                <option key={m.id} value={m.id} disabled={isUsedInSlot}>
+                            ) : (
+                              unusedMachineOptions.map((m) => (
+                                <option key={m.id} value={m.id}>
                                   {m.machineNumber}
-                                  {suffix}
                                 </option>
-                              );
-                            })}
-                          </>
-                        )}
-                      </select>
+                              ))
+                            )}
+                          </select>
+                        );
+                      })()}
                     </div>
 
                     <div className="md:col-span-3">

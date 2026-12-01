@@ -29,6 +29,7 @@ import { useLiveClock } from '../hooks/useLiveClock';
 import { useF4OnePagePrint } from '../hooks/useF4OnePagePrint';
 import { exportPjShiftMobilePdf } from '../lib/pjShiftReportPdf';
 import { exportPjShiftExcel } from '../lib/excelExport';
+import { ExportMenuButton } from '../components/ui/ExportMenuButton';
 import type {
   DoctorScheduleEntry,
   LogbookEntry,
@@ -2719,56 +2720,53 @@ export function PjShiftReportsPage({
   return (
     <div className="space-y-4 print:space-y-0">
       {/* Top Toolbar */}
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="no-print flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900">
-            Laporan Penanggung Jawab (PJ) Shift
+            Laporan PJ Shift
           </h2>
-          <p className="text-xs text-slate-500">
-            Laporan pertanggungjawaban shift yang disinkronkan otomatis dari logbook pasien berstatus Approved.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handlePrint}
-            title="Cetak Langsung (F4 Portrait · 1–2 Halaman)"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-          >
-            <Printer className="h-4 w-4" />
-            Cetak
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleDownloadPdf()}
-            disabled={downloadingPdf}
-            title={`Unduh PDF F4 (${printDocumentTitle}.pdf)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileDown className="h-4 w-4" />
-            {downloadingPdf ? 'Membuat PDF...' : 'Download PDF'}
-          </button>
-          <button
-            type="button"
-            onClick={handleDownloadPjMobilePdf}
-            disabled={downloadingMobilePdf}
-            title={`Unduh PDF Mobile Portrait (${printDocumentTitle}-Mobile.pdf)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-[#0B5A8E] hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <Smartphone className="h-4 w-4" />
-            {downloadingMobilePdf ? 'Membuat PDF...' : 'PDF Mobile'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExportExcel()}
-            disabled={exportingExcel}
-            title={`Unduh Excel (.xlsx) (${printDocumentTitle}.xlsx)`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 whitespace-nowrap"
-          >
-            <FileSpreadsheet className="h-4 w-4" />
-            {exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel'}
-          </button>
+          <ExportMenuButton
+            busy={downloadingPdf || downloadingMobilePdf || exportingExcel}
+            busyLabel="Menyiapkan..."
+            items={[
+              {
+                id: 'print',
+                label: 'Cetak Langsung',
+                hint: 'F4 Portrait (1–2 halaman)',
+                icon: Printer,
+                onClick: handlePrint,
+              },
+              {
+                id: 'pdf-f4',
+                label: downloadingPdf ? 'Membuat PDF...' : 'Download PDF F4',
+                hint: 'Dokumen resmi F4 Portrait',
+                icon: FileDown,
+                onClick: () => void handleDownloadPdf(),
+                disabled: downloadingPdf,
+              },
+              {
+                id: 'pdf-mobile',
+                label: downloadingMobilePdf ? 'Membuat PDF...' : 'PDF Mobile',
+                hint: 'Portrait ringkas untuk HP',
+                icon: Smartphone,
+                onClick: handleDownloadPjMobilePdf,
+                disabled: downloadingMobilePdf,
+                tone: 'sky',
+              },
+              {
+                id: 'excel',
+                label: exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel (.xlsx)',
+                hint: 'Spreadsheet laporan PJ Shift',
+                icon: FileSpreadsheet,
+                onClick: () => void handleExportExcel(),
+                disabled: exportingExcel,
+                tone: 'emerald',
+              },
+            ]}
+          />
           {canReview && kolom3Auth.allowed && (
             <button
               type="button"

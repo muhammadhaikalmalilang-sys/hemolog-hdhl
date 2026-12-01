@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Search, Eye, Pencil, X } from 'lucide-react';
 import { handleDbError, OperationType } from '../lib/supabase';
 import { toLogbookRow, updateRowByColumn, updateRowsByColumnValues } from '../lib/db';
+import { evaluateLogbookClinicalAlerts, type ClinicalAlert } from '../lib/clinicalAlerts';
 import {
   clampString,
   formatDateId,
@@ -72,6 +73,9 @@ export function VerificationPage({
   const [dateFilter, setDateFilter] = useState(liveTodayDate);
   const [shiftFilter, setShiftFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'Pending' | 'Revision' | 'Approved' | 'ALL'>('Pending');
+  const [priorityFilter, setPriorityFilter] = useState<
+    'ALL' | 'COMPLICATION' | 'CLINICAL_ALERT' | 'SPO_INCOMPLETE'
+  >('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [editingWizardEntryId, setEditingWizardEntryId] = useState<string | null>(null);
@@ -146,7 +150,7 @@ export function VerificationPage({
     [logbooks, userProfile, staffDirectory]
   );
 
-  const queueItems = useMemo(() => {
+  const baseQueueItems = useMemo(() => {
     return logbooks.filter((item) => {
       if (!isLogbookAssignedToVerifier(item, userProfile, staffDirectory)) return false;
       if (dateFilter && item.date !== dateFilter) return false;
@@ -169,6 +173,89 @@ export function VerificationPage({
       return true;
     });
   }, [logbooks, userProfile, staffDirectory, dateFilter, statusFilter, shiftFilter, searchTerm]);
+
+  const queueMetaMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        alerts: ClinicalAlert[];
+        hasComplication: boolean;
+        hasClinicalAlert: boolean;
+        spoDoneCount: number;
+        spoTotal: number;
+        spoIncomplete: boolean;
+      }
+    >();
+    for (const item of baseQueueItems) {
+      const alerts = evaluateLogbookClinicalAlerts(item);
+      const hasComplication =
+        (item.wizardDetails?.section4?.complicationIncidents?.length || 0) > 0 ||
+        (Boolean(item.complications) &&
+          !/^tidak ada\b/i.test(item.complications.trim()) &&
+          item.complications.trim() !== '-');
+      const checklist = item.wizardDetails?.spoChecklist || {};
+      const spoDoneCount = visibleSpoIds.filter((id) => checklist[id] === 'DIKERJAKAN').length;
+      const spoTotal = visibleSpoIds.length;
+      const hasSpoChecklist = Object.keys(checklist).length > 0;
+      const spoIncomplete = hasSpoChecklist && spoDoneCount < spoTotal;
+      map.set(item.id, {
+        alerts,
+        hasComplication,
+        hasClinicalAlert: alerts.length > 0,
+        spoDoneCount,
+        spoTotal,
+        spoIncomplete,
+      });
+    }
+    return map;
+  }, [baseQueueItems, visibleSpoIds]);
+
+  const priorityCounts = useMemo(() => {
+    let complication = 0;
+    let clinicalAlert = 0;
+    let spoIncomplete = 0;
+    for (const item of baseQueueItems) {
+      const meta = queueMetaMap.get(item.id);
+      if (!meta) continue;
+      if (meta.hasComplication) complication += 1;
+      if (meta.hasClinicalAlert) clinicalAlert += 1;
+      if (meta.spoIncomplete) spoIncomplete += 1;
+    }
+    return {
+      all: baseQueueItems.length,
+      complication,
+      clinicalAlert,
+      spoIncomplete,
+    };
+  }, [baseQueueItems, queueMetaMap]);
+
+  const queueItems = useMemo(() => {
+    const filtered = baseQueueItems.filter((item) => {
+      if (priorityFilter === 'ALL') return true;
+      const meta = queueMetaMap.get(item.id);
+      if (!meta) return false;
+      if (priorityFilter === 'COMPLICATION') return meta.hasComplication;
+      if (priorityFilter === 'CLINICAL_ALERT') return meta.hasClinicalAlert;
+      if (priorityFilter === 'SPO_INCOMPLETE') return meta.spoIncomplete;
+      return true;
+    });
+
+    // Prioritize items with clinical alerts / complications / incomplete SPO at top
+    return [...filtered].sort((a, b) => {
+      const metaA = queueMetaMap.get(a.id);
+      const metaB = queueMetaMap.get(b.id);
+      const scoreA =
+        (metaA?.alerts.some((al) => al.severity === 'critical') ? 4 : 0) +
+        (metaA?.hasClinicalAlert ? 2 : 0) +
+        (metaA?.spoIncomplete ? 1 : 0);
+      const scoreB =
+        (metaB?.alerts.some((al) => al.severity === 'critical') ? 4 : 0) +
+        (metaB?.hasClinicalAlert ? 2 : 0) +
+        (metaB?.spoIncomplete ? 1 : 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return b.date.localeCompare(a.date);
+    });
+  }, [baseQueueItems, priorityFilter, queueMetaMap]);
 
   const approvableQueueItems = useMemo(
     () =>
@@ -292,26 +379,16 @@ export function VerificationPage({
   };
 
   return (
-    <div className="space-y-5">
-      <div>
+    <div className="space-y-4">
+      <div className="space-y-1">
         <h2 className="font-display text-lg font-bold text-slate-900">
-          Verifikasi Logbook Tindakan Hemodialisa
+          Verifikasi Logbook Tindakan
         </h2>
         <p className="text-xs text-slate-500">
-          {userProfile?.role === 'Koordinator Unit Hemodialisa'
-            ? 'Validasi kelengkapan tindakan yang diinput oleh Kepala Ruang sebelum data masuk ke rekapitulasi terverifikasi unit.'
-            : 'Validasi kelengkapan tindakan perawat sebelum data masuk ke rekapitulasi terverifikasi unit.'}
+          Jam Verifikasi WIB: Pagi <span className="font-mono font-semibold text-slate-700">{VERIFICATION_WINDOW_WIB.Pagi.label}</span>
+          {' · '}Siang <span className="font-mono font-semibold text-slate-700">{VERIFICATION_WINDOW_WIB.Siang.label}</span>
+          {' · '}Sekarang <span className="font-mono font-semibold text-[#0B5A8E]">{wibTimeLabel}</span>
         </p>
-        <div className="mt-2 inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-sky-200 bg-sky-50/70 px-3 py-1.5 text-[11px] text-slate-700">
-          <Clock className="h-3.5 w-3.5 text-[#0e4e78] shrink-0" />
-          <span>
-            <strong>Jam Verifikasi WIB:</strong> Shift Pagi{' '}
-            <strong className="font-mono">{VERIFICATION_WINDOW_WIB.Pagi.label}</strong> · Shift Siang{' '}
-            <strong className="font-mono">{VERIFICATION_WINDOW_WIB.Siang.label}</strong>{' '}
-            (tutup tepat saat jam berakhir) · Sekarang{' '}
-            <strong className="font-mono text-[#0e4e78]">{wibTimeLabel}</strong>
-          </span>
-        </div>
       </div>
 
       {isAdminUser && (
@@ -340,16 +417,16 @@ export function VerificationPage({
         </div>
       )}
 
-      {/* Filters */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Filters + Priority Filter */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari nama perawat, pasien, mesin..."
+              placeholder="Cari perawat, pasien, mesin..."
               className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
             />
           </div>
@@ -400,31 +477,72 @@ export function VerificationPage({
           >
             <option value="Pending">Menunggu Verifikasi</option>
             <option value="Revision">Dalam Revisi</option>
-            <option value="Approved">Terverifikasi (Sudah Diverifikasi)</option>
+            <option value="Approved">Terverifikasi</option>
             <option value="ALL">Semua Belum Approved</option>
           </select>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>
-            Periode tampil:{' '}
-            <strong className="text-slate-700">
-              {dateFilter ? formatFullDayDateId(dateFilter) : 'Semua Tanggal'}
-            </strong>
-            {archiveLoading && (
-              <span className="ml-2 font-medium text-[#0B5A8E]">
-                (Memuat arsip...)
-              </span>
+
+        {/* Priority Filter Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
+            {(
+              [
+                { id: 'ALL', label: 'Semua', count: priorityCounts.all },
+                { id: 'CLINICAL_ALERT', label: 'Peringatan Klinis', count: priorityCounts.clinicalAlert },
+                { id: 'COMPLICATION', label: 'Ada Komplikasi', count: priorityCounts.complication },
+                { id: 'SPO_INCOMPLETE', label: 'SPO Belum Lengkap', count: priorityCounts.spoIncomplete },
+              ] as const
+            ).map((opt) => {
+              const active = priorityFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPriorityFilter(opt.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    className={`font-mono tabular-nums ${
+                      opt.id === 'CLINICAL_ALERT' && opt.count > 0
+                        ? 'text-rose-700'
+                        : opt.id === 'COMPLICATION' && opt.count > 0
+                        ? 'text-rose-700'
+                        : opt.id === 'SPO_INCOMPLETE' && opt.count > 0
+                        ? 'text-amber-700'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    ({opt.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            <span>
+              <strong className="text-slate-700">
+                {dateFilter ? formatFullDayDateId(dateFilter) : 'Semua Tanggal'}
+              </strong>
+              {archiveLoading && (
+                <span className="ml-1.5 font-medium text-[#0B5A8E]">(Memuat...)</span>
+              )}
+            </span>
+            {dateFilter && dateFilter !== todayDate && (
+              <button
+                type="button"
+                onClick={() => setDateFilter(todayDate)}
+                className="font-semibold text-teal-700 hover:underline"
+              >
+                Hari Ini ({formatDateId(todayDate)})
+              </button>
             )}
-          </span>
-          {dateFilter && dateFilter !== todayDate && (
-            <button
-              type="button"
-              onClick={() => setDateFilter(todayDate)}
-              className="font-semibold text-teal-700 hover:underline"
-            >
-              Kembali ke Hari Ini ({formatDateId(todayDate)})
-            </button>
-          )}
+          </div>
         </div>
       </div>
 
@@ -525,21 +643,15 @@ export function VerificationPage({
                   (item.verificationStatus === 'Pending' || item.verificationStatus === 'Revision');
                 const isApprovable =
                   item.verificationStatus !== 'Approved' && verAccess.allowed;
-                const hasComplication =
-                  (item.wizardDetails?.section4?.complicationIncidents?.length || 0) > 0 ||
-                  (Boolean(item.complications) &&
-                    !/^tidak ada\b/i.test(item.complications.trim()) &&
-                    item.complications.trim() !== '-');
-                const checklist = item.wizardDetails?.spoChecklist || {};
-                const spoDoneCount = visibleSpoIds.filter(
-                  (id) => checklist[id] === 'DIKERJAKAN'
-                ).length;
-                const spoTotal = visibleSpoIds.length;
-                const hasSpoChecklist = Object.keys(checklist).length > 0;
-                const spoIncomplete = hasSpoChecklist && spoDoneCount < spoTotal;
+                const itemMeta = queueMetaMap.get(item.id);
+                const hasComplication = itemMeta?.hasComplication ?? false;
+                const spoDoneCount = itemMeta?.spoDoneCount ?? 0;
+                const spoTotal = itemMeta?.spoTotal ?? visibleSpoIds.length;
+                const spoIncomplete = itemMeta?.spoIncomplete ?? false;
+                const clinicalAlerts = itemMeta?.alerts ?? [];
 
                 return (
-                  <div key={item.id} className="p-3.5 space-y-2.5 text-xs">
+                  <div key={item.id} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-start gap-2.5 min-w-0">
                         {isApprovable && (
@@ -564,7 +676,7 @@ export function VerificationPage({
                             {item.actionCategory} · {item.machineNumber}
                           </p>
                           <p className="font-mono text-[11px] text-slate-500 mt-0.5">
-                            {formatDateId(item.date)} · Perawat: {item.nurseName}
+                            {formatDateId(item.date)} · {item.nurseName}
                           </p>
                         </div>
                       </div>
@@ -575,16 +687,31 @@ export function VerificationPage({
                       </div>
                     </div>
 
-                    <div className="rounded-lg bg-slate-50 p-2.5 font-mono text-[11px] text-slate-700 space-y-1">
+                    <div className="font-mono text-[11px] text-slate-600 space-y-0.5 border-t border-slate-100 pt-2 tabular-nums">
                       <div>
-                        BB: {item.preWeight} → {item.postWeight} kg · UF:{' '}
+                        BB {item.preWeight} → {item.postWeight} kg · UF{' '}
                         <strong className="text-slate-900">{item.ufAchieved}</strong>/{item.ufGoal} ml
                       </div>
                       <div>
-                        TD: {item.preBp || '-'} → {item.postBp || '-'} · DPJP: {item.doctorName}
+                        TD {item.preBp || '-'} → {item.postBp || '-'} · DPJP: {item.doctorName}
                       </div>
-                      {(hasComplication || spoIncomplete) && (
-                        <div className="pt-0.5 flex flex-wrap items-center gap-2 font-sans">
+                      {(hasComplication || spoIncomplete || clinicalAlerts.length > 0) && (
+                        <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans">
+                          {clinicalAlerts
+                            .filter((al) => al.code !== 'complication')
+                            .slice(0, 3)
+                            .map((al) => (
+                              <span
+                                key={al.id}
+                                title={al.title}
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  al.severity === 'critical' ? 'text-rose-700' : 'text-amber-700'
+                                }`}
+                              >
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                {al.shortLabel}
+                              </span>
+                            ))}
                           {hasComplication && (
                             <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
                               <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -691,18 +818,12 @@ export function VerificationPage({
                       (item.verificationStatus === 'Pending' || item.verificationStatus === 'Revision');
                     const isApprovable =
                       item.verificationStatus !== 'Approved' && verAccess.allowed;
-                    const hasComplication =
-                      (item.wizardDetails?.section4?.complicationIncidents?.length || 0) > 0 ||
-                      (Boolean(item.complications) &&
-                        !/^tidak ada\b/i.test(item.complications.trim()) &&
-                        item.complications.trim() !== '-');
-                    const checklist = item.wizardDetails?.spoChecklist || {};
-                    const spoDoneCount = visibleSpoIds.filter(
-                      (id) => checklist[id] === 'DIKERJAKAN'
-                    ).length;
-                    const spoTotal = visibleSpoIds.length;
-                    const hasSpoChecklist = Object.keys(checklist).length > 0;
-                    const spoIncomplete = hasSpoChecklist && spoDoneCount < spoTotal;
+                    const itemMeta = queueMetaMap.get(item.id);
+                    const hasComplication = itemMeta?.hasComplication ?? false;
+                    const spoDoneCount = itemMeta?.spoDoneCount ?? 0;
+                    const spoTotal = itemMeta?.spoTotal ?? visibleSpoIds.length;
+                    const spoIncomplete = itemMeta?.spoIncomplete ?? false;
+                    const clinicalAlerts = itemMeta?.alerts ?? [];
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50">
@@ -756,8 +877,25 @@ export function VerificationPage({
                           <div>
                             TD: {item.preBp || '-'} &rarr; {item.postBp || '-'}
                           </div>
-                          {(hasComplication || spoIncomplete) && (
+                          {(hasComplication || spoIncomplete || clinicalAlerts.length > 0) && (
                             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-sans text-[11px]">
+                              {clinicalAlerts
+                                .filter((al) => al.code !== 'complication')
+                                .slice(0, 3)
+                                .map((al) => (
+                                  <span
+                                    key={al.id}
+                                    title={al.title}
+                                    className={`inline-flex items-center gap-1 font-semibold ${
+                                      al.severity === 'critical'
+                                        ? 'text-rose-700'
+                                        : 'text-amber-700'
+                                    }`}
+                                  >
+                                    <AlertTriangle className="h-3 w-3 shrink-0" />
+                                    {al.shortLabel}
+                                  </span>
+                                ))}
                               {hasComplication && (
                                 <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
                                   <AlertTriangle className="h-3 w-3 shrink-0" />

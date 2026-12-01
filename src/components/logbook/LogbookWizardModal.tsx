@@ -4,7 +4,6 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
-  Building2,
   Calculator,
   Check,
   CheckCircle2,
@@ -12,8 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Droplets,
   Hand,
+  Info,
   Moon,
   Pencil,
   Plus,
@@ -24,10 +23,10 @@ import {
   Square,
   Sun,
   Sunset,
-  Syringe,
   Trash2,
   X,
 } from 'lucide-react';
+import { evaluateClinicalAlerts } from '../../lib/clinicalAlerts';
 import {
   formatDbError,
   getUserFriendlyDbError,
@@ -799,6 +798,7 @@ export function LogbookWizardModal({
   const [spoChecklist, setSpoChecklist] = useState<Record<string, SpoCheckStatus>>(() =>
     buildInitialSpoChecklist(initialDetails?.spoChecklist, resolvedTemplate.points)
   );
+  const [expandedSpoInfo, setExpandedSpoInfo] = useState<Record<string, boolean>>({});
   const [customResponses, setCustomResponses] = useState<
     Record<string, WizardCustomPointResponse>
   >(() => sanitizeCustomResponses(initialDetails?.customResponses));
@@ -1521,6 +1521,46 @@ export function LogbookWizardModal({
     [stepPoints, spoChecklist]
   );
 
+  const liveClinicalAlerts = useMemo(() => {
+    const activeIncidents = noComplication ? [] : complicationIncidents;
+    const hasComp = activeIncidents.length > 0;
+    const compSummary = activeIncidents.map((i) => i.type).filter(Boolean).join(', ');
+    return evaluateClinicalAlerts({
+      preWeight,
+      dryWeight,
+      preSystolic: systolicBp,
+      preDiastolic: diastolicBp,
+      postSystolic: postSystolicBp,
+      postDiastolic: postDiastolicBp,
+      intraObservations,
+      preSpo2,
+      postSpo2,
+      bfr,
+      ufGoal,
+      ufAchieved,
+      hasUfAchievedInput: ufAchieved.trim() !== '',
+      ktv,
+      hasComplication: hasComp,
+      complicationSummary: compSummary,
+    });
+  }, [
+    preWeight,
+    dryWeight,
+    systolicBp,
+    diastolicBp,
+    postSystolicBp,
+    postDiastolicBp,
+    intraObservations,
+    preSpo2,
+    postSpo2,
+    bfr,
+    ufGoal,
+    ufAchieved,
+    ktv,
+    noComplication,
+    complicationIncidents,
+  ]);
+
   const updatePointTtv = (pointId: string, key: keyof TtvValue, val: string) => {
     if (readOnly) return;
     setCustomResponses((prev) => {
@@ -2030,15 +2070,6 @@ export function LogbookWizardModal({
       if (targetStep === 7) delete next['__sec7'];
       return next;
     });
-  };
-
-  const resetAllChecklist = () => {
-    setSpoChecklist(buildInitialSpoChecklist(undefined, resolvedTemplate.points));
-    for (const pt of activeSpoPoints) {
-      syncBooleanSubChecks(pt.id, false);
-    }
-    setCustomResponses({});
-    setSubmissionConfirmed(false);
   };
 
   // Computed IDWG (BB Datang - BB Kering) & Persentase IDWG ((IDWG / BB Kering) * 100)
@@ -3926,12 +3957,12 @@ export function LogbookWizardModal({
     switch (pointId) {
       case '2.1':
         return (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <label
-              className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-bold tracking-wide uppercase cursor-pointer transition-colors ${
+              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
                 handHygieneChecked
-                  ? 'border-emerald-400 bg-emerald-50/70 text-emerald-800'
-                  : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-50'
+                  ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <input
@@ -3945,14 +3976,14 @@ export function LogbookWizardModal({
                   handHygieneChecked ? 'text-emerald-600' : 'text-[#0e4e78]'
                 }`}
               />
-              <span>HAND HYGIENE</span>
+              <span>Hand Hygiene</span>
             </label>
 
             <label
-              className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-bold tracking-wide uppercase cursor-pointer transition-colors ${
+              className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
                 apdUsedChecked
-                  ? 'border-emerald-400 bg-emerald-50/70 text-emerald-800'
-                  : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:bg-slate-50'
+                  ? 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}
             >
               <input
@@ -3966,41 +3997,31 @@ export function LogbookWizardModal({
                   apdUsedChecked ? 'text-emerald-600' : 'text-[#0e4e78]'
                 }`}
               />
-              <span>PENGGUNAAN APD</span>
+              <span>Penggunaan APD</span>
             </label>
           </div>
         );
 
       case '3.1':
         return (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-0 lg:divide-x lg:divide-slate-200/80">
               {/* Status Pelayanan */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-3 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#0e4e78]" />
-                    STATUS PELAYANAN
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider ${
-                      serviceStatus ? 'text-emerald-700' : 'text-slate-400'
-                    }`}
-                  >
-                    {serviceStatus ? 'TERPILIH' : 'BELUM DIPILIH'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
+              <div className="space-y-2.5 lg:pr-5">
+                <span className="block text-[11px] font-semibold text-slate-600">
+                  Status Pelayanan
+                </span>
+                <div className="grid grid-cols-2 gap-2">
                   {(['Rawat Jalan', 'Rawat Inap'] as const).map((statusOption) => {
                     const checked = serviceStatus === statusOption;
                     return (
                       <label
                         key={statusOption}
-                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-bold uppercase tracking-wide transition-colors ${
+                        className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${
                           readOnly ? 'cursor-default' : 'cursor-pointer'
                         } ${
                           checked
-                            ? 'border-[#0B4A75] bg-[#0B4A75] text-white shadow-sm'
+                            ? 'border-[#0B4A75] bg-[#0B4A75] text-white'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
@@ -4016,28 +4037,18 @@ export function LogbookWizardModal({
                           }
                           className="h-3.5 w-3.5 rounded border-slate-300 text-[#0e4e78] accent-white focus:ring-[#0e4e78]"
                         />
-                        <span>{statusOption.toUpperCase()}</span>
+                        <span>{statusOption}</span>
                       </label>
                     );
                   })}
                 </div>
 
                 {serviceStatus === 'Rawat Inap' && (
-                  <div className="space-y-3 border-t border-slate-200/80 pt-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-slate-100 pt-2.5">
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
-                          <Building2 className="h-3.5 w-3.5 text-slate-500" />
-                          Nama Bangsal / Ruang Rawat Inap:
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold ${
-                            inpatientWard ? 'text-emerald-700' : 'text-amber-600'
-                          }`}
-                        >
-                          {inpatientWard ? inpatientWard : 'Wajib Dipilih'}
-                        </span>
-                      </div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Bangsal Rawat Inap
+                      </label>
                       <select
                         value={inpatientWard}
                         disabled={readOnly}
@@ -4055,7 +4066,7 @@ export function LogbookWizardModal({
                             : 'border-amber-400 bg-amber-50/40 text-slate-800 focus:border-amber-500'
                         }`}
                       >
-                        <option value="">-- Pilih Nama Bangsal --</option>
+                        <option value="">-- Pilih Bangsal --</option>
                         <option value="CAMELIA">CAMELIA</option>
                         <option value="DAHLIA">DAHLIA</option>
                         <option value="ICU">ICU</option>
@@ -4063,24 +4074,10 @@ export function LogbookWizardModal({
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
-                          <AlertTriangle className="h-3.5 w-3.5 text-slate-600" />
-                          Status CITO / Urgensi Pasien:
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-wide ${
-                            (citoStatus || 'Tidak') === 'Ya'
-                              ? 'text-rose-600'
-                              : 'text-slate-500'
-                          }`}
-                        >
-                          {(citoStatus || 'Tidak') === 'Ya'
-                            ? 'CITO (URGENT)'
-                            : 'BIASA (NON-CITO)'}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Urgensi Pasien
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
                         <button
                           type="button"
                           disabled={readOnly}
@@ -4092,13 +4089,13 @@ export function LogbookWizardModal({
                               'Tidak'
                             )
                           }
-                          className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                          className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
                             (citoStatus || 'Tidak') === 'Tidak'
-                              ? 'border-[#0f172a] bg-[#0f172a] text-white'
+                              ? 'border-slate-900 bg-slate-900 text-white'
                               : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                           }`}
                         >
-                          Tidak (Elektif)
+                          Elektif
                         </button>
                         <button
                           type="button"
@@ -4111,14 +4108,13 @@ export function LogbookWizardModal({
                               'Ya'
                             )
                           }
-                          className={`flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                          className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
                             citoStatus === 'Ya'
                               ? 'border-rose-600 bg-rose-600 text-white'
                               : 'border-rose-300 bg-white text-rose-600 hover:bg-rose-50'
                           }`}
                         >
-                          <AlertTriangle className="h-3.5 w-3.5" />
-                          Ya (CITO)
+                          CITO
                         </button>
                       </div>
                     </div>
@@ -4127,37 +4123,27 @@ export function LogbookWizardModal({
               </div>
 
               {/* Kategori Pasien */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50/40 p-3">
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-700">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-                    KATEGORI PASIEN
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold uppercase tracking-wider ${
-                      patientCategory ? 'text-emerald-700' : 'text-slate-400'
-                    }`}
-                  >
-                    {patientCategory ? patientCategory.toUpperCase() : 'BELUM DIPILIH'}
-                  </span>
-                </div>
-                <div className="space-y-2">
+              <div className="space-y-2 lg:pl-5">
+                <span className="block text-[11px] font-semibold text-slate-600">
+                  Kategori Pasien
+                </span>
+                <div className="space-y-1.5">
                   {(
                     [
                       {
                         value: 'Reguler',
-                        label: 'REGULER',
-                        hint: 'Pasien HD non-isolasi',
+                        label: 'Reguler',
+                        hint: 'Non-isolasi',
                       },
                       {
                         value: 'Isolasi Hepatitis B',
-                        label: 'ISOLASI HEPATITIS B',
-                        hint: 'HBsAg (+), mesin & ruang terpisah',
+                        label: 'Isolasi Hepatitis B',
+                        hint: 'HBsAg (+)',
                       },
                       {
                         value: 'Isolasi Hepatitis C/HIV',
-                        label: 'ISOLASI HEPATITIS C/HIV',
-                        hint: 'Anti-HCV (+) atau HIV (+)',
+                        label: 'Isolasi Hepatitis C/HIV',
+                        hint: 'Anti-HCV / HIV (+)',
                       },
                     ] as const
                   ).map((cat) => {
@@ -4169,11 +4155,11 @@ export function LogbookWizardModal({
                           readOnly ? 'cursor-default' : 'cursor-pointer'
                         } ${
                           checked
-                            ? 'border-emerald-400 bg-emerald-50/60 text-emerald-900'
+                            ? 'border-emerald-400 bg-emerald-50/50 text-emerald-900'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-2 font-bold uppercase tracking-wide">
+                        <span className="inline-flex items-center gap-2 font-semibold">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -4185,34 +4171,12 @@ export function LogbookWizardModal({
                           />
                           <span>{cat.label}</span>
                         </span>
-                        <span className="text-[11px] font-normal text-slate-400">{cat.hint}</span>
+                        <span className="text-[11px] text-slate-400">{cat.hint}</span>
                       </label>
                     );
                   })}
                 </div>
               </div>
-            </div>
-
-            <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600">
-              <span className="font-semibold text-slate-700">Catatan:</span> Identifikasi Pasien (
-              {selectedPatient?.fullName || 'Pasien'}, RM: {selectedPatient?.mrn || '-'}
-              {serviceStatus
-                ? `, Status: ${serviceStatus.toUpperCase()}${
-                    serviceStatus === 'Rawat Inap'
-                      ? ` · Bangsal: ${inpatientWard || 'Belum dipilih'} · ${
-                          (citoStatus || 'Tidak') === 'Ya' ? 'Ya (CITO)' : 'Tidak (Elektif)'
-                        }`
-                      : ''
-                  }`
-                : ''}
-              ) —{' '}
-              {isPoint31Complete(serviceStatus, patientCategory)
-                ? `Kategori ${patientCategory}`
-                : !serviceStatus
-                ? 'Menunggu pilihan Status Pelayanan'
-                : serviceStatus === 'Rawat Inap' && !inpatientWard
-                ? 'Menunggu pilihan Nama Bangsal Rawat Inap'
-                : 'Menunggu pilihan Kategori Pasien'}
             </div>
 
             {!isPoint31Complete(serviceStatus, patientCategory) && (
@@ -4687,184 +4651,180 @@ export function LogbookWizardModal({
       case '4.1':
         return (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/40 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
               <div className="flex items-center gap-1.5 text-xs">
                 <Activity className="h-3.5 w-3.5 text-[#0e4e78]" />
-                <span className="font-bold text-slate-800">
-                  Observasi Tanda-Tanda Vital (TTV) Intra HD
+                <span className="font-semibold text-slate-800">
+                  Observasi TTV Intra HD
                 </span>
-                <span className="text-[11px] text-slate-400">
-                  ({intraObservations.length} Observasi)
+                <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                  ({intraObservations.length})
                 </span>
               </div>
               {!readOnly && (
                 <button
                   type="button"
                   onClick={handleAddIntraObservation}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-white shadow-xs hover:bg-[#0a3c5d] transition-colors"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0e4e78] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0a3c5d] transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>TAMBAH OBSERVASI TTV</span>
+                  <span>Tambah Observasi</span>
                 </button>
               )}
             </div>
 
-            {intraObservations.map((obs, idx) => (
-              <div
-                key={obs.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/40 p-3.5 space-y-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0e4e78] text-[11px] font-bold text-white">
-                      {idx + 1}
-                    </span>
-                    <span className="font-bold text-slate-800">Observasi TTV #{idx + 1}</span>
-                    <span className="text-[11px] text-slate-400">
-                      {idx === 0 ? '(Utama · Jam, TD & TTV)' : '(Observasi Lanjutan)'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleUpdateIntraObservation(obs.id, 'time', getCurrentTimeHHmm())
-                        }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-600 hover:text-teal-700"
-                      >
-                        <Clock className="h-3 w-3" />
-                        <span>Jam Sekarang</span>
-                      </button>
-                    )}
-                    {!readOnly && idx > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveIntraObservation(obs.id)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Jam Observasi
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={obs.time}
-                        onChange={(e) =>
-                          handleUpdateIntraObservation(obs.id, 'time', e.target.value)
-                        }
-                        className="w-40 sm:w-48 rounded-lg border border-slate-300 bg-white pl-3 pr-9 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                      />
-                      <Clock className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <div className="divide-y divide-slate-200/80 border-t border-slate-200/80">
+              {intraObservations.map((obs, idx) => (
+                <div key={obs.id} className="py-3 first:pt-2.5 last:pb-1 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-mono font-bold text-[#0e4e78]">
+                        #{idx + 1}
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        {idx === 0 ? 'Observasi Utama' : `Observasi Lanjutan`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleUpdateIntraObservation(obs.id, 'time', getCurrentTimeHHmm())
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-600 hover:text-teal-700"
+                        >
+                          <Clock className="h-3 w-3" />
+                          <span>Jam Sekarang</span>
+                        </button>
+                      )}
+                      {!readOnly && idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveIntraObservation(obs.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Hapus</span>
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Tekanan Darah Intra HD{' '}
-                      <span className="text-slate-400 font-normal">(mmHg)</span>
-                      {idx === 0 && <span className="text-rose-600"> *</span>}
-                    </label>
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-4">
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Observasi
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={obs.time}
+                          onChange={(e) =>
+                            handleUpdateIntraObservation(obs.id, 'time', e.target.value)
+                          }
+                          className="w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-2 font-mono text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                        />
+                        <Clock className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-8">
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Tekanan Darah Intra HD (mmHg)
+                        {idx === 0 && <span className="text-rose-600"> *</span>}
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={obs.systolic}
+                          onChange={(e) =>
+                            handleUpdateIntraObservation(obs.id, 'systolic', e.target.value)
+                          }
+                          placeholder="Sistolik"
+                          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                        />
+                        <span className="text-sm font-semibold text-slate-400 shrink-0">/</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={obs.diastolic}
+                          onChange={(e) =>
+                            handleUpdateIntraObservation(obs.id, 'diastolic', e.target.value)
+                          }
+                          placeholder="Diastolik"
+                          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Nadi (x/mnt)
+                      </label>
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={obs.systolic}
+                        value={obs.pulse || ''}
                         onChange={(e) =>
-                          handleUpdateIntraObservation(obs.id, 'systolic', e.target.value)
+                          handleUpdateIntraObservation(obs.id, 'pulse', e.target.value)
                         }
-                        placeholder="Sistolik"
-                        className="w-32 sm:w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 focus:border-[#0e4e78] focus:outline-none"
                       />
-                      <span className="text-sm font-semibold text-slate-400">/</span>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Napas / RR (x/mnt)
+                      </label>
                       <input
                         type="text"
                         inputMode="numeric"
-                        value={obs.diastolic}
+                        value={obs.resp || ''}
                         onChange={(e) =>
-                          handleUpdateIntraObservation(obs.id, 'diastolic', e.target.value)
+                          handleUpdateIntraObservation(obs.id, 'resp', e.target.value)
                         }
-                        placeholder="Diastolik"
-                        className="w-32 sm:w-40 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 focus:border-[#0e4e78] focus:outline-none"
                       />
-                      <span className="text-xs font-semibold text-slate-500">mmHg</span>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        Suhu (°C)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={obs.temp || ''}
+                        onChange={(e) =>
+                          handleUpdateIntraObservation(obs.id, 'temp', e.target.value)
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 focus:border-[#0e4e78] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        SpO₂ (%)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={obs.spo2 || ''}
+                        onChange={(e) =>
+                          handleUpdateIntraObservation(obs.id, 'spo2', e.target.value)
+                        }
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-800 focus:border-[#0e4e78] focus:outline-none"
+                      />
                     </div>
                   </div>
                 </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      Nadi (x/mnt)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={obs.pulse || ''}
-                      onChange={(e) =>
-                        handleUpdateIntraObservation(obs.id, 'pulse', e.target.value)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      Napas / RR (x/mnt)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={obs.resp || ''}
-                      onChange={(e) =>
-                        handleUpdateIntraObservation(obs.id, 'resp', e.target.value)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      Suhu (°C)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={obs.temp || ''}
-                      onChange={(e) =>
-                        handleUpdateIntraObservation(obs.id, 'temp', e.target.value)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                      SpO₂ (%)
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={obs.spo2 || ''}
-                      onChange={(e) =>
-                        handleUpdateIntraObservation(obs.id, 'spo2', e.target.value)
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
 
             {(!intraSystolicBp.trim() || !intraDiastolicBp.trim()) && (
-              <p className="text-[11px] font-medium text-amber-600">
-                Wajib mengisi kedua kolom Sistolik dan Diastolik pada Observasi #1 agar status logbook Poin 4.1 dikerjakan.
+              <p className="text-[11px] font-medium text-amber-700">
+                Isi Sistolik &amp; Diastolik pada Observasi #1 agar Poin 4.1 berstatus dikerjakan.
               </p>
             )}
           </div>
@@ -4873,22 +4833,11 @@ export function LogbookWizardModal({
       case '4.3':
         return (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-end gap-2.5 rounded-lg border border-slate-200 bg-slate-50/40 px-3.5 py-2.5">
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={handleAddComplicationIncident}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e4e78] px-3.5 py-2 text-[11px] font-bold uppercase tracking-wide text-white shadow-xs hover:bg-[#0a3c5d] transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>+ TAMBAH KOMPLIKASI</span>
-                </button>
-              )}
-
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
               <label
-                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
                   noComplication
-                    ? 'border-emerald-400 bg-emerald-50 text-emerald-800'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
@@ -4900,139 +4849,149 @@ export function LogbookWizardModal({
                 />
                 <span>Tidak Ada Komplikasi (Nihil)</span>
               </label>
+
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={handleAddComplicationIncident}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0e4e78] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0a3c5d] transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah Komplikasi</span>
+                </button>
+              )}
             </div>
 
-            {complicationIncidents.map((inc, idx) => {
-              const inputMeta = getComplicationInputMeta(inc.type);
-              const detailValue = inputMeta.field === 'bp' ? inc.bp : inc.clinicalDetail || '';
-              return (
-                <div
-                  key={inc.id}
-                  className="rounded-xl border border-amber-300 bg-amber-50/20 p-3.5 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-orange-600 text-[11px] font-bold text-white">
-                        {idx + 1}
-                      </span>
-                      <span className="text-xs font-bold text-slate-900">
-                        Insiden Komplikasi #{idx + 1}
-                      </span>
-                      <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">
-                        Pukul {inc.time || '--:--'} WIB
-                      </span>
-                    </div>
+            {complicationIncidents.length > 0 && (
+              <div className="divide-y divide-slate-200/80 border-t border-slate-200/80">
+                {complicationIncidents.map((inc, idx) => {
+                  const inputMeta = getComplicationInputMeta(inc.type);
+                  const detailValue = inputMeta.field === 'bp' ? inc.bp : inc.clinicalDetail || '';
+                  return (
+                    <div key={inc.id} className="py-3 first:pt-2.5 last:pb-1 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-mono font-bold text-rose-700">#{idx + 1}</span>
+                          <span className="font-semibold text-slate-900">
+                            Insiden Komplikasi
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-500">
+                            · {inc.time || '--:--'} WIB
+                          </span>
+                        </div>
 
-                    {!readOnly && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveComplicationIncident(inc.id)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1">
-                        PILIHAN KOMPLIKASI <span className="text-rose-600">*</span>
-                      </label>
-                      <select
-                        value={inc.type}
-                        onChange={(e) =>
-                          handleUpdateComplicationIncident(inc.id, 'type', e.target.value)
-                        }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
-                      >
-                        {INTRA_COMPLICATION_TYPES.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                        {!INTRA_COMPLICATION_TYPES.includes(inc.type) && inc.type && (
-                          <option value={inc.type}>{inc.type}</option>
-                        )}
-                      </select>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[10px] font-bold uppercase tracking-wide text-slate-600">
-                          JAM KEJADIAN
-                        </label>
                         {!readOnly && (
                           <button
                             type="button"
-                            onClick={() =>
-                              handleUpdateComplicationIncident(
-                                inc.id,
-                                'time',
-                                getCurrentTimeHHmm()
-                              )
-                            }
-                            className="text-[11px] font-semibold text-[#0e4e78] hover:underline"
+                            onClick={() => handleRemoveComplicationIncident(inc.id)}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700"
                           >
-                            Sekarang
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Hapus</span>
                           </button>
                         )}
                       </div>
-                      <div className="relative">
-                        <input
-                          type="text"
-                          value={inc.time}
-                          onChange={(e) =>
-                            handleUpdateComplicationIncident(inc.id, 'time', e.target.value)
-                          }
-                          className="w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-2 font-mono text-xs font-semibold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
-                        />
-                        <Clock className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                            Jenis Komplikasi <span className="text-rose-600">*</span>
+                          </label>
+                          <select
+                            value={inc.type}
+                            onChange={(e) =>
+                              handleUpdateComplicationIncident(inc.id, 'type', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
+                          >
+                            {INTRA_COMPLICATION_TYPES.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                            {!INTRA_COMPLICATION_TYPES.includes(inc.type) && inc.type && (
+                              <option value={inc.type}>{inc.type}</option>
+                            )}
+                          </select>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-[11px] font-medium text-slate-600">
+                              Jam Kejadian
+                            </label>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateComplicationIncident(
+                                    inc.id,
+                                    'time',
+                                    getCurrentTimeHHmm()
+                                  )
+                                }
+                                className="text-[11px] font-semibold text-[#0e4e78] hover:underline"
+                              >
+                                Sekarang
+                              </button>
+                            )}
+                          </div>
+                          <div className="relative">
+                            <input
+                              type="text"
+                              value={inc.time}
+                              onChange={(e) =>
+                                handleUpdateComplicationIncident(inc.id, 'time', e.target.value)
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-2 font-mono text-xs font-semibold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
+                            />
+                            <Clock className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                            {inputMeta.label}
+                            {inputMeta.unit && (
+                              <span className="font-normal text-slate-400"> {inputMeta.unit}</span>
+                            )}{' '}
+                            {inputMeta.required && <span className="text-rose-600">*</span>}
+                          </label>
+                          <input
+                            type="text"
+                            value={detailValue}
+                            onChange={(e) =>
+                              handleUpdateComplicationIncident(
+                                inc.id,
+                                inputMeta.field,
+                                e.target.value
+                              )
+                            }
+                            placeholder={inputMeta.placeholder}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                            Advis Dokter (TBAK)
+                          </label>
+                          <input
+                            type="text"
+                            value={inc.doctorAdvice}
+                            onChange={(e) =>
+                              handleUpdateComplicationIncident(inc.id, 'doctorAdvice', e.target.value)
+                            }
+                            placeholder={inputMeta.advicePlaceholder}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                          />
+                        </div>
                       </div>
                     </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1">
-                        {inputMeta.label}
-                        {inputMeta.unit && (
-                          <span className="normal-case font-normal"> {inputMeta.unit}</span>
-                        )}{' '}
-                        {inputMeta.required && <span className="text-rose-600">*</span>}
-                      </label>
-                      <input
-                        type="text"
-                        value={detailValue}
-                        onChange={(e) =>
-                          handleUpdateComplicationIncident(
-                            inc.id,
-                            inputMeta.field,
-                            e.target.value
-                          )
-                        }
-                        placeholder={inputMeta.placeholder}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1">
-                        KOLOM ADVIS DOKTER (TBAK)
-                      </label>
-                      <input
-                        type="text"
-                        value={inc.doctorAdvice}
-                        onChange={(e) =>
-                          handleUpdateComplicationIncident(inc.id, 'doctorAdvice', e.target.value)
-                        }
-                        placeholder={inputMeta.advicePlaceholder}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
 
@@ -5143,6 +5102,8 @@ export function LogbookWizardModal({
     if (!meta) return null;
     const status = spoChecklist[pointId] || 'TIDAK DIKERJAKAN';
     const isDone = status === 'DIKERJAKAN';
+    const isInfoOpen = Boolean(expandedSpoInfo[pointId]);
+    const hasExtraInfo = Boolean(meta.description || meta.standard);
     const customBlocks = renderTtvAndCustomFields(
       pointId,
       'enableTtv' in meta ? (meta as LogbookPointTemplate) : undefined
@@ -5151,124 +5112,100 @@ export function LogbookWizardModal({
     return (
       <div
         key={pointId}
-        className={`rounded-xl border border-l-4 overflow-hidden transition-colors ${
-          isDone
-            ? 'border-emerald-400 border-l-emerald-600 bg-emerald-50/65 shadow-xs'
-            : 'border-amber-300 border-l-amber-500 bg-amber-50/45 hover:border-amber-400'
+        className={`rounded-xl border bg-white overflow-hidden transition-colors ${
+          isDone ? 'border-emerald-200' : 'border-slate-200'
         }`}
       >
-        {/* SPO Indicator Header + Checklist */}
-        <div
-          className={`${children ? 'p-4' : 'px-5 py-4'} transition-colors ${
-            isDone ? 'bg-emerald-50/85' : 'bg-amber-50/65'
-          }`}
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className={children ? 'p-4' : 'px-4 py-3.5 sm:px-5'}>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                 <span
-                  className={`inline-flex items-center rounded-md px-2 py-0.5 font-bold ${
-                    isDone
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-amber-500 text-white'
+                  className={`font-mono font-bold ${
+                    isDone ? 'text-emerald-700' : 'text-[#0e4e78]'
                   }`}
                 >
                   Poin {meta.id}
                 </span>
-                <span
-                  className={isDone ? 'text-emerald-300' : 'text-amber-300'}
-                  aria-hidden="true"
-                >
+                <span className="text-slate-300" aria-hidden="true">
                   ·
                 </span>
-                <span
-                  className={`font-semibold ${
-                    isDone ? 'text-emerald-800' : 'text-amber-900'
-                  }`}
-                >
-                  {meta.category}
-                </span>
+                <span className="font-medium text-slate-600">{meta.category}</span>
+                {hasExtraInfo && (
+                  <>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedSpoInfo((prev) => ({
+                          ...prev,
+                          [pointId]: !prev[pointId],
+                        }))
+                      }
+                      aria-expanded={isInfoOpen}
+                      className="inline-flex items-center gap-1 font-medium text-[#0B5A8E] hover:underline"
+                    >
+                      <Info className="h-3 w-3 shrink-0" />
+                      <span>{isInfoOpen ? 'Tutup standar' : 'Detail standar'}</span>
+                    </button>
+                  </>
+                )}
               </div>
-              <h5 className="text-[13px] font-bold text-slate-900 leading-snug">
+
+              <h5 className="text-[13px] font-semibold text-slate-900 leading-snug">
                 {meta.statement}
               </h5>
-              {meta.description && (
-                <p
-                  className={`text-[11px] leading-relaxed ${
-                    isDone ? 'text-emerald-950/75' : 'text-slate-600'
-                  }`}
-                >
-                  {meta.description}
-                </p>
-              )}
-              {meta.standard && (
-                <p
-                  className={`text-[11px] ${
-                    isDone ? 'text-emerald-900/70' : 'text-slate-500'
-                  }`}
-                >
-                  <span className="font-semibold">Standar:</span> {meta.standard}
-                </p>
+
+              {isInfoOpen && hasExtraInfo && (
+                <div className="pt-1 space-y-0.5 text-[11px] leading-relaxed text-slate-600 border-t border-slate-100 mt-1.5">
+                  {meta.description && <p>{meta.description}</p>}
+                  {meta.standard && (
+                    <p className="text-slate-500">
+                      <span className="font-semibold text-slate-700">Standar:</span> {meta.standard}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 
             {children ? (
-              /* Kolom Checklist: TIDAK DIKERJAKAN / DIKERJAKAN */
-              <div
-                className={`shrink-0 lg:border-l lg:pl-4 flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-1.5 ${
-                  isDone ? 'lg:border-emerald-200' : 'lg:border-amber-200'
-                }`}
-              >
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wider lg:text-right ${
-                    isDone ? 'text-emerald-700' : 'text-amber-800'
-                  }`}
+              <div className="shrink-0 flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  onClick={() => setSpoPointStatus(pointId, 'TIDAK DIKERJAKAN')}
+                  aria-pressed={!isDone}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    !isDone
+                      ? 'bg-white text-amber-800 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  } ${readOnly ? 'cursor-default' : ''}`}
                 >
-                  Checklist SPO
-                </span>
-                <div
-                  className={`inline-flex rounded-lg border p-0.5 ${
+                  <Square
+                    className={`h-3 w-3 ${!isDone ? 'text-amber-600' : 'text-slate-400'}`}
+                  />
+                  Belum
+                </button>
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  onClick={() => setSpoPointStatus(pointId, 'DIKERJAKAN')}
+                  aria-pressed={isDone}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     isDone
-                      ? 'border-emerald-300 bg-white/80'
-                      : 'border-amber-300 bg-white/80'
-                  }`}
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-emerald-700'
+                  } ${readOnly ? 'cursor-default' : ''}`}
                 >
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => setSpoPointStatus(pointId, 'TIDAK DIKERJAKAN')}
-                    aria-pressed={!isDone}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      !isDone
-                        ? 'bg-amber-500 text-white shadow-xs'
-                        : 'text-slate-500 hover:text-amber-800'
-                    } ${readOnly ? 'cursor-default' : ''}`}
-                  >
-                    <Square
-                      className={`h-3.5 w-3.5 ${!isDone ? 'text-white' : 'text-slate-400'}`}
-                    />
-                    TIDAK DIKERJAKAN
-                  </button>
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    onClick={() => setSpoPointStatus(pointId, 'DIKERJAKAN')}
-                    aria-pressed={isDone}
-                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      isDone
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-600 hover:text-emerald-700'
-                    } ${readOnly ? 'cursor-default' : ''}`}
-                  >
-                    <CheckSquare
-                      className={`h-3.5 w-3.5 ${isDone ? 'text-white' : 'text-slate-400'}`}
-                    />
-                    DIKERJAKAN
-                  </button>
-                </div>
+                  <CheckSquare
+                    className={`h-3 w-3 ${isDone ? 'text-white' : 'text-slate-400'}`}
+                  />
+                  Dikerjakan
+                </button>
               </div>
             ) : (
-              /* Single Checklist Toggle Button */
               <div className="shrink-0">
                 <button
                   type="button"
@@ -5277,16 +5214,16 @@ export function LogbookWizardModal({
                     setSpoPointStatus(pointId, isDone ? 'TIDAK DIKERJAKAN' : 'DIKERJAKAN')
                   }
                   aria-pressed={isDone}
-                  className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap shadow-xs ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     isDone
-                      ? 'border-emerald-700 bg-emerald-600 text-white hover:bg-emerald-700'
-                      : 'border-amber-400 bg-white text-amber-900 hover:bg-amber-100/80'
-                  } ${readOnly ? 'cursor-default hover:bg-opacity-100' : ''}`}
+                      ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  } ${readOnly ? 'cursor-default' : ''}`}
                 >
                   {isDone ? (
-                    <CheckSquare className="h-4 w-4 text-white" />
+                    <CheckSquare className="h-3.5 w-3.5 text-white" />
                   ) : (
-                    <Square className="h-4 w-4 text-amber-600" />
+                    <Square className="h-3.5 w-3.5 text-slate-400" />
                   )}
                   <span>{isDone ? 'DIKERJAKAN' : 'TIDAK DIKERJAKAN'}</span>
                 </button>
@@ -5295,26 +5232,15 @@ export function LogbookWizardModal({
           </div>
 
           {(inlineFooter || customBlocks) && (
-            <div
-              className={`mt-3.5 space-y-3 border-t pt-3 ${
-                isDone ? 'border-emerald-200/80' : 'border-amber-200/80'
-              }`}
-            >
+            <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
               {inlineFooter}
               {customBlocks}
             </div>
           )}
         </div>
 
-        {/* Clinical Inputs Body (rendered when children provided) */}
         {children && (
-          <div
-            className={`border-t p-4 text-xs space-y-3 rounded-b-xl ${
-              isDone
-                ? 'border-emerald-200 bg-white/75'
-                : 'border-amber-200 bg-white/80'
-            }`}
-          >
+          <div className="border-t border-slate-100 p-4 text-xs space-y-3 bg-white">
             {children}
           </div>
         )}
@@ -5332,25 +5258,21 @@ export function LogbookWizardModal({
       aria-label="Formulir Asuhan Keperawatan Hemodialisa"
     >
       <div className="flex h-[100dvh] sm:h-auto sm:max-h-[95vh] w-full max-w-6xl flex-col overflow-hidden rounded-none sm:rounded-xl border-0 sm:border border-slate-200 bg-white shadow-2xl">
-        {/* Top Navy Header Bar Matching Mockup */}
-        <div className="flex flex-col gap-2 bg-[#0e4e78] px-3 py-2.5 text-white sm:px-6 sm:py-3.5 lg:flex-row lg:items-center lg:justify-between shrink-0">
+        {/* Top Navy Header Bar */}
+        <div className="flex flex-col gap-2 bg-[#0e4e78] px-3 py-2.5 text-white sm:px-6 sm:py-3 lg:flex-row lg:items-center lg:justify-between shrink-0">
           <div className="flex min-w-0 items-center justify-between gap-2 sm:gap-3">
             <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap sm:px-3"
+                className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap sm:px-3"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
-                  {readOnly ? 'Tutup Detail' : isVerifierEdit ? 'Kembali ke Verifikasi' : 'Daftar Pasien'}
+                  {readOnly ? 'Tutup' : isVerifierEdit ? 'Kembali' : 'Daftar Pasien'}
                 </span>
                 <span className="sm:hidden">Kembali</span>
               </button>
-
-              <div className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/15">
-                <Droplets className="h-4 w-4 text-sky-100" />
-              </div>
 
               <div className="min-w-0">
                 <p className="truncate text-[10.5px] sm:text-[11px] font-medium text-sky-100/90">
@@ -5358,20 +5280,7 @@ export function LogbookWizardModal({
                     Bagian {step}/8 · {selectedPatient ? selectedPatient.fullName : 'Pilih Pasien'}
                   </span>
                   <span className="hidden sm:inline">
-                    {readOnly
-                      ? `Detail Lengkap Logbook Hemodialisa · Bagian ${step} dari 8`
-                      : isVerifierEdit
-                      ? `Ubah Logbook Sebelum Verifikasi (${userProfile?.role || 'Verifikator'}) · Bagian ${step} dari 8`
-                      : `${resolvedTemplate.formTitle} · Bagian ${step} dari 8`}
-                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                    <span className="font-semibold text-white">
-                      {selectedPatient ? `${selectedPatient.fullName} (${selectedPatient.mrn})` : 'Pilih Pasien'} ·{' '}
-                      {selectedMachine?.machineNumber || 'Mesin HD'}
-                    </span>
-                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                    <span>{formatFullDayDateId(date)}</span>
-                    <span className="mx-1.5 opacity-60" aria-hidden="true">·</span>
-                    <span>Shift {shift}</span>
+                    Bagian {step}/8 · {formatFullDayDateId(date)} · Shift {shift}
                   </span>
                 </p>
                 <div className="flex items-center gap-2">
@@ -5388,14 +5297,14 @@ export function LogbookWizardModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25 transition-colors lg:hidden"
+              className="inline-flex min-h-[38px] min-w-[38px] shrink-0 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25 transition-colors lg:hidden"
               aria-label="Tutup Formulir"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
             {/* Shift Switcher */}
             <div className="inline-flex items-center rounded-lg bg-[#093857] p-0.5 border border-white/10">
               {(
@@ -5412,7 +5321,7 @@ export function LogbookWizardModal({
                     type="button"
                     disabled={readOnly}
                     onClick={() => !readOnly && setShift(value)}
-                    className={`inline-flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'bg-white text-[#0e4e78] shadow-xs'
                         : 'text-sky-100 hover:text-white'
@@ -5425,22 +5334,10 @@ export function LogbookWizardModal({
               })}
             </div>
 
-            {!readOnly && (
-              <button
-                type="button"
-                onClick={resetAllChecklist}
-                title="Reset seluruh checklist SPO Bagian 1–6 menjadi TIDAK DIKERJAKAN"
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors whitespace-nowrap"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset SPO
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onClose}
-              className="hidden lg:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 transition-colors"
+              className="hidden lg:inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg bg-white/15 p-1.5 text-white hover:bg-white/25 transition-colors"
               aria-label="Tutup Formulir"
             >
               <X className="h-4 w-4" />
@@ -5449,7 +5346,7 @@ export function LogbookWizardModal({
         </div>
 
         {/* 8-Tab Navigation Strip (Bagian 1 - Bagian 8) */}
-        <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-2.5 shrink-0">
+        <div className="border-b border-slate-200 bg-white px-3 py-2 sm:px-6 sm:py-2 shrink-0">
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2">
             <div className="flex flex-nowrap overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap items-center gap-1.5">
               {activeSections.map((s) => {
@@ -5467,7 +5364,7 @@ export function LogbookWizardModal({
                     onClick={() => {
                       void handleSwitchStep(s.num);
                     }}
-                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       isActive
                         ? 'border-[#0e4e78] bg-[#0e4e78] text-white shadow-xs'
                         : stepAllDone
@@ -5492,57 +5389,49 @@ export function LogbookWizardModal({
               })}
             </div>
 
-            <div className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 tabular-nums shrink-0">
-              <Clock className="h-3.5 w-3.5 text-slate-400" />
-              <span>
-                {doneSpoCount}/{totalSpoCount} SPO Unit
-              </span>
-            </div>
+            <span className="hidden sm:inline font-mono text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+              {doneSpoCount}/{totalSpoCount} SPO
+            </span>
           </div>
         </div>
 
-        {/* Active Patient Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5 sm:px-6 sm:py-2 shrink-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2 text-xs">
-            <span className="hidden sm:inline font-medium text-slate-600">Pasien Logbook:</span>
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-[#0e4e78] px-2.5 sm:px-3 py-1 text-[11px] font-bold text-white tabular-nums">
-              <span className="shrink-0">#1</span>
-              <span className="shrink-0">{selectedMachine?.machineNumber || 'BED HD'}</span>
-              <span aria-hidden="true" className="shrink-0">·</span>
-              <span className="truncate">{selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}</span>
-              <span className="shrink-0">
-                ({doneSpoCount}/{totalSpoCount})
-              </span>
+        {/* Active Patient Context Strip (Minimalist) */}
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5 sm:px-6 sm:py-1.5 text-[11px] shrink-0">
+          <div className="flex min-w-0 items-center gap-1.5 truncate text-slate-600">
+            <span className="font-bold text-[#0e4e78] shrink-0">
+              {selectedMachine?.machineNumber || 'BED HD'}
+            </span>
+            <span className="text-slate-300" aria-hidden="true">·</span>
+            <span className="font-semibold text-slate-900 truncate">
+              {selectedPatient ? selectedPatient.fullName.toUpperCase() : 'BELUM DIPILIH'}
             </span>
             {selectedPatient && (
-              <span className="font-mono text-[11px] text-slate-500">
-                RM: {selectedPatient.mrn}
+              <span className="hidden sm:inline font-mono text-slate-500 shrink-0">
+                ({selectedPatient.mrn})
               </span>
             )}
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
             {!readOnly && !isVerifierEdit && autoSaveInfo.status === 'saving' && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700">
                 <Clock className="h-3 w-3 animate-spin" />
-                Menyimpan otomatis...
+                Menyimpan...
               </span>
             )}
             {!readOnly && !isVerifierEdit && autoSaveInfo.status === 'saved' && (
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 tabular-nums">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {autoSaveInfo.docStatus === 'Revision'
-                  ? `Revisi tersimpan (${autoSaveInfo.timeLabel})`
-                  : `Draft tersimpan (${autoSaveInfo.timeLabel})`}
+                <CheckCircle2 className="h-3 w-3" />
+                <span className="hidden sm:inline">
+                  {autoSaveInfo.docStatus === 'Revision' ? 'Revisi' : 'Draft'} tersimpan
+                </span>
+                <span>({autoSaveInfo.timeLabel})</span>
               </span>
             )}
+            <span className="sm:hidden font-mono font-semibold text-slate-600 tabular-nums">
+              {doneSpoCount}/{totalSpoCount} SPO
+            </span>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {readOnly ? 'Tutup' : 'Daftar Pasien'}
-          </button>
         </div>
 
         {/* Main Scrollable Body */}
@@ -5552,40 +5441,71 @@ export function LogbookWizardModal({
         >
           {/* Step Action Bar (Bagian 1 - 6) */}
           {step <= 6 && (
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h4 className="font-display text-sm font-bold text-slate-900">
-                  Daftar Indikator Standar Prosedur Operasional (SPO)
-                </h4>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+                <span className="font-semibold text-slate-900">
+                  Indikator SPO
+                </span>
+                <span className="text-slate-300" aria-hidden="true">·</span>
+                <span className="font-mono font-semibold text-[#0e4e78]">
+                  {stepDoneCount}/{stepPoints.length} dikerjakan
+                </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="text-xs font-semibold text-slate-600 tabular-nums mr-1">
-                  {stepDoneCount}/{stepPoints.length} Dikerjakan
-                </span>
-                {!readOnly && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => markStepAllDone(step)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
-                    >
-                      <CheckSquare className="h-3.5 w-3.5" />
-                      Semua Dikerjakan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => resetStepChecklist(step)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Reset Bagian
-                    </button>
-                  </>
-                )}
-              </div>
+              {!readOnly && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => markStepAllDone(step)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" />
+                    Semua Dikerjakan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => resetStepChecklist(step)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Bagian
+                  </button>
+                </div>
+              )}
             </div>
           )}
+
+          {/* Contextual Clinical Early Warning Strip (Bagian 3, 4, 6) */}
+          {(step === 3 || step === 4 || step === 6) && (() => {
+            const stepAlerts = liveClinicalAlerts.filter((a) => a.stepHint === step);
+            if (stepAlerts.length === 0) return null;
+            const hasCrit = stepAlerts.some((a) => a.severity === 'critical');
+            return (
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1 ${
+                  hasCrit
+                    ? 'border-rose-200 bg-rose-50/80 text-rose-900'
+                    : 'border-amber-200 bg-amber-50/80 text-amber-900'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      hasCrit ? 'text-rose-600' : 'text-amber-600'
+                    }`}
+                  />
+                  <span>Peringatan Klinis Otomatis</span>
+                </div>
+                <ul className="space-y-0.5 pl-5 text-[11px] list-disc">
+                  {stepAlerts.map((al) => (
+                    <li key={al.id}>
+                      <strong>{al.title}</strong> — {al.detail}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })()}
 
           {verifierReview?.editSuccessMsg && (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
@@ -5642,34 +5562,26 @@ export function LogbookWizardModal({
               <div className="space-y-4">
                 {show71 && (
                   <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 px-5 py-4">
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-100 bg-rose-50 text-rose-500">
-                          <Droplets className="h-4.5 w-4.5" />
-                        </div>
-                        <div>
-                          <h5 className="text-[13px] font-bold text-slate-900">
-                            {pt71?.statement || '7.1 Keterangan Transfusi Darah'}
-                          </h5>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            {pt71?.description ||
-                              'Catat apakah pasien mendapatkan transfusi darah (PRC / WB / komponen lain) selama atau pasca tindakan HD.'}
-                          </p>
-                        </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+                      <div>
+                        <h5 className="text-[13px] font-bold text-slate-900">
+                          {pt71?.statement || '7.1 Keterangan Transfusi Darah'}
+                        </h5>
+                        {pt71?.description && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">{pt71.description}</p>
+                        )}
                       </div>
                       <span
-                        className={`self-start sm:self-center shrink-0 rounded-md border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                          transfusionGiven
-                            ? 'border-rose-200 bg-rose-50 text-rose-600'
-                            : 'border-slate-200 bg-slate-50 text-slate-500'
+                        className={`text-[11px] font-semibold ${
+                          transfusionGiven ? 'text-rose-600' : 'text-slate-500'
                         }`}
                       >
-                        {transfusionGiven ? 'DILAKUKAN TRANSFUSI' : 'TIDAK TRANSFUSI'}
+                        {transfusionGiven ? 'Dilakukan Transfusi' : 'Tidak Transfusi'}
                       </span>
                     </div>
 
-                    <div className="p-5 space-y-4 text-xs">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 sm:p-5 space-y-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           disabled={readOnly}
@@ -5677,7 +5589,7 @@ export function LogbookWizardModal({
                             setTransfusionGiven(false);
                             setErrorMsg(null);
                           }}
-                          className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                          className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
                             !transfusionGiven
                               ? 'border-[#0e4e78] bg-sky-50/40 ring-1 ring-[#0e4e78]'
                               : 'border-slate-200 bg-white hover:border-slate-300'
@@ -5688,12 +5600,7 @@ export function LogbookWizardModal({
                               !transfusionGiven ? 'text-[#0e4e78]' : 'text-slate-300'
                             }`}
                           />
-                          <div>
-                            <p className="font-bold text-slate-900">Tidak Dilakukan Transfusi</p>
-                            <p className="text-[11px] text-slate-500">
-                              Pasien tidak menerima produk darah pada sesi HD ini.
-                            </p>
-                          </div>
+                          <span className="font-semibold text-slate-900">Tidak Dilakukan Transfusi</span>
                         </button>
 
                         <button
@@ -5703,7 +5610,7 @@ export function LogbookWizardModal({
                             setTransfusionGiven(true);
                             setErrorMsg(null);
                           }}
-                          className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                          className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
                             transfusionGiven
                               ? 'border-rose-500 bg-rose-50/30 ring-1 ring-rose-500'
                               : 'border-slate-200 bg-white hover:border-slate-300'
@@ -5714,17 +5621,12 @@ export function LogbookWizardModal({
                               transfusionGiven ? 'text-rose-500' : 'text-slate-300'
                             }`}
                           />
-                          <div>
-                            <p className="font-bold text-slate-900">Dilakukan Transfusi Darah</p>
-                            <p className="text-[11px] text-slate-500">
-                              Pasien menerima transfusi darah sesuai advis dokter DPJP.
-                            </p>
-                          </div>
+                          <span className="font-semibold text-slate-900">Dilakukan Transfusi Darah</span>
                         </button>
                       </div>
 
                       {transfusionGiven && (
-                        <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-3.5">
+                        <div className="border-t border-slate-100 pt-4 space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
@@ -5849,34 +5751,26 @@ export function LogbookWizardModal({
 
                 {show72 && (
                   <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 px-5 py-4">
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-100 bg-sky-50 text-[#0e4e78]">
-                          <Syringe className="h-4.5 w-4.5" />
-                        </div>
-                        <div>
-                          <h5 className="text-[13px] font-bold text-slate-900">
-                            {pt72?.statement || '7.2 Keterangan Pemberian EPO (Eritropoietin)'}
-                          </h5>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            {pt72?.description ||
-                              'Catat apakah pasien diberikan injeksi EPO (Epoetin Alfa/Beta atau sejenisnya) pada sesi HD ini.'}
-                          </p>
-                        </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+                      <div>
+                        <h5 className="text-[13px] font-bold text-slate-900">
+                          {pt72?.statement || '7.2 Keterangan Pemberian EPO (Eritropoietin)'}
+                        </h5>
+                        {pt72?.description && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">{pt72.description}</p>
+                        )}
                       </div>
                       <span
-                        className={`self-start sm:self-center shrink-0 rounded-md border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                          epoGiven
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-500'
+                        className={`text-[11px] font-semibold ${
+                          epoGiven ? 'text-emerald-700' : 'text-slate-500'
                         }`}
                       >
-                        {epoGiven ? 'DIBERIKAN EPO' : 'TIDAK DIBERIKAN EPO'}
+                        {epoGiven ? 'Diberikan EPO' : 'Tidak Diberikan EPO'}
                       </span>
                     </div>
 
-                    <div className="p-5 space-y-4 text-xs">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 sm:p-5 space-y-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <button
                           type="button"
                           disabled={readOnly}
@@ -5884,7 +5778,7 @@ export function LogbookWizardModal({
                             setEpoGiven(false);
                             setErrorMsg(null);
                           }}
-                          className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                          className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
                             !epoGiven
                               ? 'border-[#0e4e78] bg-sky-50/40 ring-1 ring-[#0e4e78]'
                               : 'border-slate-200 bg-white hover:border-slate-300'
@@ -5895,12 +5789,7 @@ export function LogbookWizardModal({
                               !epoGiven ? 'text-[#0e4e78]' : 'text-slate-300'
                             }`}
                           />
-                          <div>
-                            <p className="font-bold text-slate-900">Tidak Diberikan EPO</p>
-                            <p className="text-[11px] text-slate-500">
-                              Tidak ada injeksi EPO yang diberikan pada sesi HD ini.
-                            </p>
-                          </div>
+                          <span className="font-semibold text-slate-900">Tidak Diberikan EPO</span>
                         </button>
 
                         <button
@@ -5910,7 +5799,7 @@ export function LogbookWizardModal({
                             setEpoGiven(true);
                             setErrorMsg(null);
                           }}
-                          className={`flex items-center gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                          className={`flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
                             epoGiven
                               ? 'border-emerald-500 bg-emerald-50/30 ring-1 ring-emerald-500'
                               : 'border-slate-200 bg-white hover:border-slate-300'
@@ -5921,17 +5810,12 @@ export function LogbookWizardModal({
                               epoGiven ? 'text-emerald-600' : 'text-slate-300'
                             }`}
                           />
-                          <div>
-                            <p className="font-bold text-slate-900">Diberikan EPO</p>
-                            <p className="text-[11px] text-slate-500">
-                              Pasien mendapatkan terapi injeksi Eritropoietin (EPO).
-                            </p>
-                          </div>
+                          <span className="font-semibold text-slate-900">Diberikan EPO</span>
                         </button>
                       </div>
 
                       {epoGiven && (
-                        <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3.5">
+                        <div className="border-t border-slate-100 pt-4 space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
@@ -6173,105 +6057,108 @@ export function LogbookWizardModal({
                 </div>
               </div>
 
-              {/* Card 2: Formulir Pengajuan Verifikasi Logbook Pasien */}
-              <div className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-4">
-                <div>
-                  <h4 className="text-[13px] font-bold text-slate-900">
-                    Formulir Pengajuan Verifikasi Logbook Pasien (
-                    {selectedPatient ? selectedPatient.fullName.toUpperCase() : '-'})
-                  </h4>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    {isSubmitterKaru
-                      ? 'Logbook yang diinputkan oleh Kepala Ruang diajukan untuk diverifikasi oleh Koordinator Unit Hemodialisa.'
-                      : 'PJ Shift dan Perawat Pelaksana dapat mengajukan verifikasi logbook pasien ini kepada Kepala Ruang atau PJ Shift lainnya.'}
-                  </p>
-                </div>
-
-                {/* Inner Box: Pilih Tujuan Pengajuan Verifikasi */}
-                {isSubmitterKaru ? (
-                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4">
-                    <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#0e4e78]" />
-                      <div>
-                        <p className="text-xs font-bold text-slate-900">
-                          Tujuan Pengajuan Verifikasi: Koordinator Unit Hemodialisa
-                        </p>
-                        <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
-                          Sebagai Kepala Ruang penginput logbook, pengajuan verifikasi otomatis diarahkan ke halaman Verifikasi Koordinator Unit Hemodialisa.
-                        </p>
-                      </div>
+              {/* Clinical Early Warning Summary (Bagian 8) */}
+              {liveClinicalAlerts.length > 0 && (
+                <div className="rounded-xl border border-rose-200 bg-white overflow-hidden">
+                  <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-rose-100 bg-rose-50/70">
+                    <div className="flex items-center gap-2 text-xs font-bold text-rose-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                      <span>Peringatan Klinis Terdeteksi ({liveClinicalAlerts.length})</span>
                     </div>
+                    <span className="text-[11px] text-rose-700">
+                      Periksa kembali sebelum verifikasi
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {liveClinicalAlerts.map((al) => (
+                      <div
+                        key={al.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`font-semibold ${
+                              al.severity === 'critical' ? 'text-rose-800' : 'text-amber-800'
+                            }`}
+                          >
+                            {al.title}
+                          </p>
+                          <p className="text-[11px] text-slate-600">{al.detail}</p>
+                        </div>
+                        {al.stepHint && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setErrorMsg(null);
+                              setStep(al.stepHint!);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0B5A8E] hover:underline shrink-0"
+                          >
+                            <span>Tinjau Bagian {al.stepHint}</span>
+                            <ChevronRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Card 2: Formulir Pengajuan Verifikasi Logbook Pasien */}
+              <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4">
+                <h4 className="text-[13px] font-bold text-slate-900">
+                  Pengajuan Verifikasi Logbook
+                </h4>
+
+                {/* Tujuan Pengajuan Verifikasi */}
+                {isSubmitterKaru ? (
+                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3 text-xs text-slate-700">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0e4e78]" />
+                    <span>
+                      Tujuan verifikasi:{' '}
+                      <strong className="text-slate-900">Koordinator Unit Hemodialisa</strong>
+                    </span>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                    <p className="text-[11px] font-bold text-slate-800">
-                      Pilih Tujuan Pengajuan Verifikasi Logbook:
-                    </p>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <span className="block text-[11px] font-semibold text-slate-600">
+                      Tujuan Verifikasi
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
                       <button
                         type="button"
                         onClick={() => {
                           setTargetVerifierRole('Kepala Ruang');
                           setTargetVerifierId('');
                         }}
-                        className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                        className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
                           targetVerifierRole === 'Kepala Ruang'
-                            ? 'border-[#0e4e78] bg-white ring-1 ring-[#0e4e78]'
-                            : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                            ? 'bg-white text-[#0e4e78] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        <CheckCircle2
-                          className={`h-4 w-4 shrink-0 mt-0.5 ${
-                            targetVerifierRole === 'Kepala Ruang'
-                              ? 'text-[#0e4e78]'
-                              : 'text-slate-300'
-                          }`}
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">
-                            Ajukan kepada Kepala Ruang
-                          </p>
-                          <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                            Masuk ke halaman Verifikasi Kepala Ruang untuk diverifikasi oleh Kepala Ruang.
-                          </p>
-                        </div>
+                        Kepala Ruang
                       </button>
-
                       <button
                         type="button"
                         onClick={() => {
                           setTargetVerifierRole('PJ Shift');
                           setTargetVerifierId('');
                         }}
-                        className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-left transition-all ${
+                        className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
                           targetVerifierRole === 'PJ Shift'
-                            ? 'border-[#0e4e78] bg-white ring-1 ring-[#0e4e78]'
-                            : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                            ? 'bg-white text-[#0e4e78] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
-                        <CheckCircle2
-                          className={`h-4 w-4 shrink-0 mt-0.5 ${
-                            targetVerifierRole === 'PJ Shift'
-                              ? 'text-[#0e4e78]'
-                              : 'text-slate-300'
-                          }`}
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">
-                            Ajukan kepada PJ Shift Lainnya
-                          </p>
-                          <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                            Masuk ke halaman Verifikasi PJ Shift tujuan (rekan PJ Shift lain) untuk diverifikasi.
-                          </p>
-                        </div>
+                        PJ Shift Lainnya
                       </button>
                     </div>
                   </div>
                 )}
 
                 {/* Submitter & Target Verifier Dropdown */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 border-t border-slate-100 pt-3.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
                       {readOnly || isVerifierEdit
@@ -6282,32 +6169,32 @@ export function LogbookWizardModal({
                         ? 'PJ Shift Pengaju'
                         : 'Perawat Pengaju'}
                     </label>
-                    <div className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-xs font-bold text-slate-800">
+                    <div className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-bold text-slate-800">
                       {(readOnly || isVerifierEdit) && editingEntry
                         ? editingEntry.nurseName.toUpperCase()
                         : userProfile?.fullName?.toUpperCase() || '-'}
                     </div>
-                    <p className="mt-1.5 font-mono text-[10px] text-slate-500">
+                    <p className="mt-1 font-mono text-[10px] text-slate-500">
                       NIP/NIRA:{' '}
                       {(readOnly || isVerifierEdit) && editingEntry
                         ? editingEntry.nurseNip || '-'
                         : userProfile?.nip || '-'}{' '}
-                      {!readOnly && !isVerifierEdit && `· Role: ${userProfile?.role || 'Perawat Pelaksana'}`}
+                      {!readOnly && !isVerifierEdit && `· ${userProfile?.role || 'Perawat Pelaksana'}`}
                     </p>
                   </div>
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
                       {targetVerifierRole === 'Koordinator Unit Hemodialisa'
-                        ? 'Koordinator Unit Hemodialisa Tujuan Verifikasi'
+                        ? 'Koordinator Unit Tujuan'
                         : targetVerifierRole === 'Kepala Ruang'
-                        ? 'Kepala Ruang Tujuan Verifikasi'
-                        : 'PJ Shift Tujuan Verifikasi'}
+                        ? 'Kepala Ruang Tujuan'
+                        : 'PJ Shift Tujuan'}
                     </label>
                     <select
                       value={resolvedVerifierId}
                       onChange={(e) => setTargetVerifierId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
                     >
                       {verifierCandidates.length === 0 ? (
                         <option value="">
@@ -6329,7 +6216,7 @@ export function LogbookWizardModal({
                         })
                       )}
                     </select>
-                    <p className="mt-1.5 font-mono text-[10px] text-slate-500">
+                    <p className="mt-1 font-mono text-[10px] text-slate-500">
                       NIP/NIRA: {selectedVerifierObj?.nip || '-'} · Shift {shift}
                     </p>
                   </div>
@@ -6337,23 +6224,23 @@ export function LogbookWizardModal({
 
                 {/* Catatan Pengajuan / Operan Verifikasi Pasien Ini */}
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
-                    Catatan Pengajuan / Operan Verifikasi Pasien Ini (Opsional)
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Catatan Pengajuan / Operan (Opsional)
                   </label>
                   <textarea
-                    rows={3}
+                    rows={2}
                     value={submissionNote}
                     onChange={(e) => setSubmissionNote(e.target.value)}
-                    placeholder={`Catatan tambahan terkait asuhan HD pasien ${
-                      selectedPatient ? selectedPatient.fullName.toUpperCase() : 'INI'
+                    placeholder={`Catatan tambahan pasien ${
+                      selectedPatient ? selectedPatient.fullName.toUpperCase() : 'ini'
                     } (jika ada)...`}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#0e4e78] focus:outline-none"
                   />
                 </div>
 
                 {/* Konfirmasi Pengajuan Checkbox */}
                 <label
-                  className={`flex items-start sm:items-center gap-3 rounded-lg border px-4 py-3 cursor-pointer transition-colors ${
+                  className={`flex items-start sm:items-center gap-2.5 rounded-lg border px-3.5 py-2.5 cursor-pointer transition-colors ${
                     submissionConfirmed
                       ? 'border-[#0e4e78]/40 bg-sky-50/40'
                       : 'border-slate-200 bg-white hover:bg-slate-50/60'
@@ -6369,13 +6256,9 @@ export function LogbookWizardModal({
                     className="mt-0.5 sm:mt-0 h-4 w-4 shrink-0 rounded border-slate-300 text-[#0e4e78] focus:ring-[#0e4e78]"
                   />
                   <span className="text-xs font-medium text-slate-700 leading-snug">
-                    Seluruh pengisian indikator SPO dan data asuhan Bagian I–VII untuk pasien{' '}
-                    {selectedPatient ? selectedPatient.fullName.toUpperCase() : '-'} telah diperiksa dan siap diajukan untuk diverifikasi oleh{' '}
-                    {targetVerifierRole === 'Koordinator Unit Hemodialisa'
-                      ? 'Koordinator Unit Hemodialisa'
-                      : targetVerifierRole === 'Kepala Ruang'
-                      ? 'Kepala Ruang'
-                      : 'PJ Shift'}.
+                    Data Bagian I–VII pasien{' '}
+                    {selectedPatient ? selectedPatient.fullName.toUpperCase() : '-'} sudah diperiksa dan siap diverifikasi oleh{' '}
+                    {targetVerifierRole}.
                   </span>
                 </label>
 
@@ -6391,9 +6274,9 @@ export function LogbookWizardModal({
                       <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
                         <Clock className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
                         <span>
-                          <strong>Masa Perbaikan Revisi Ekstra (1 Jam):</strong> Di luar jam pengajuan Shift {shift}, Anda memiliki sisa waktu{' '}
+                          <strong>Masa Perbaikan Revisi (1 Jam):</strong> Sisa{' '}
                           <strong>{step8Access.remainingRevisionMinutes} menit</strong> (hingga{' '}
-                          <strong>{step8Access.deadlineWibLabel}</strong>) untuk mengubah dan mengajukan ulang logbook ini.
+                          <strong>{step8Access.deadlineWibLabel}</strong>) untuk mengajukan ulang.
                         </span>
                       </div>
                     );
@@ -6404,18 +6287,18 @@ export function LogbookWizardModal({
                         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
                         <span>
                           <strong>Pengajuan Verifikasi Ditutup:</strong> {step8Access.reason}
-                          {!step8Access.revisionExpired && ' Anda masih dapat menyimpan isian sebagai Draft.'}
+                          {!step8Access.revisionExpired && ' Anda masih dapat menyimpan sebagai Draft.'}
                         </span>
                       </div>
                     );
                   }
                   return (
-                    <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-[11px] text-emerald-900">
+                    <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
                       <Clock className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       <span>
                         Jam pengajuan Shift {shift} aktif ({step8Access.windowLabel}) · Sekarang {wibTimeLabel}
                       </span>
-                    </div>
+                    </p>
                   );
                 })()}
                 {readOnly && editingEntry && (editingEntry.verifiedByName || editingEntry.verificationNote) && (

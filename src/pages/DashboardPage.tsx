@@ -6,7 +6,6 @@ import {
   Database,
   FileCheck2,
   Plus,
-  UserCheck,
   Users,
   UserSquare2,
   Clock,
@@ -371,48 +370,43 @@ export function DashboardPage({
       )}
 
       {(isClinical || isAdmin) && (
-        <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-4 shadow-sm space-y-2.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <div className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-xs space-y-2">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between text-xs">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-bold text-slate-900">
-                Progres Shift {liveCurrentShift} Hari Ini ({shiftProgress.dayName},{' '}
-                {formatDateId(liveTodayDate)})
+                Shift {liveCurrentShift} ({formatDateId(liveTodayDate)})
               </span>
-              <span className="text-slate-300" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-slate-700 font-mono tabular-nums">
+              <span className="text-slate-300" aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums text-slate-700">
                 {shiftProgress.totalScheduled > 0 ? (
                   <>
                     <strong className="text-[#0B5A8E]">
                       {shiftProgress.inputtedScheduled}/{shiftProgress.totalScheduled}
                     </strong>{' '}
-                    pasien terjadwal terinput
+                    terinput
                     {shiftProgress.remainingScheduled > 0 && (
                       <span className="text-amber-700 font-semibold">
-                        {' '}
-                        ({shiftProgress.remainingScheduled} belum)
+                        {' '}({shiftProgress.remainingScheduled} sisa)
                       </span>
                     )}
                   </>
                 ) : (
                   <>
-                    <strong className="text-[#0B5A8E]">{shiftProgress.totalSlotLogs}</strong>{' '}
-                    logbook terinput
+                    <strong className="text-[#0B5A8E]">{shiftProgress.totalSlotLogs}</strong> logbook
                   </>
                 )}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600">
               <span className="text-emerald-700 font-semibold">
                 Approved: {shiftProgress.approvedCount}
               </span>
               <span className="text-amber-700 font-semibold">
-                Menunggu Verifikasi: {shiftProgress.pendingVerifyCount}
+                Pending: {shiftProgress.pendingVerifyCount}
               </span>
               {shiftProgress.draftCount > 0 && (
-                <span className="text-slate-600">Draft/Revisi: {shiftProgress.draftCount}</span>
+                <span>Draft/Revisi: {shiftProgress.draftCount}</span>
               )}
               {isClinical && shiftProgress.remainingScheduled > 0 && (
                 <button
@@ -426,7 +420,7 @@ export function DashboardPage({
             </div>
           </div>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
             <div
               className="h-full rounded-full bg-[#0B5A8E] transition-all duration-300"
               style={{ width: `${shiftProgress.pct}%` }}
@@ -439,186 +433,158 @@ export function DashboardPage({
         userProfile.role === 'PJ Shift' ||
         userProfile.role === 'Koordinator Unit Hemodialisa') &&
         pendingCount > 0 && (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50/95 backdrop-blur-sm p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-amber-900">
-              <Clock className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold">
-                  Antrian Verifikasi: {pendingCount} Logbook Menunggu Validasi
-                </p>
-                <p className="text-xs text-amber-800 mt-0.5">
-                  Terdapat {pendingCount} logbook yang diajukan kepada akun Anda ({userProfile.fullName}).
-                </p>
-              </div>
+          <div className="rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs text-amber-900">
+              <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>
+                <strong className="font-semibold">{pendingCount} logbook</strong> menunggu verifikasi Anda
+              </span>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('verifikasi')}
-              className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+              className="shrink-0 rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
             >
-              Buka Antrian Verifikasi
+              Buka Verifikasi
             </button>
           </div>
         )}
 
       {/* KPI Row by Role */}
       {isClinical && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 sm:p-6 shadow-sm flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-slate-700">
-                Jumlah Treatmen yang Dikelola Pribadi ({selectedMonthName})
-              </p>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="font-display text-3xl sm:text-4xl font-bold text-slate-900 tabular-nums">
-                  {monthlyApprovedPersonal.length}
-                </span>
-                <span className="text-xs font-medium text-slate-600">Treatmen</span>
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Akumulasi dari{' '}
-                <strong className="font-semibold text-slate-700 tabular-nums">
-                  {personalActiveDaysCount} hari dinas
-                </strong>{' '}
-                terverifikasi
-              </p>
-            </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700 border border-teal-100">
-              <UserCheck className="h-5 w-5" />
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500">
+              Treatment Dikelola Pribadi ({selectedMonthName})
+            </p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-mono text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
+                {monthlyApprovedPersonal.length}
+              </span>
+              <span className="text-xs text-slate-500 tabular-nums">
+                sesi · {personalActiveDaysCount} hari dinas
+              </span>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 sm:p-6 shadow-sm flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-slate-700">
-                Jumlah Treatmen Unit HD ({selectedMonthName})
-              </p>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="font-display text-3xl sm:text-4xl font-bold text-slate-900 tabular-nums">
-                  {monthlyApprovedUnit.length}
-                </span>
-                <span className="text-xs font-medium text-slate-600">Treatmen</span>
-              </div>
-              <p className="mt-2 text-xs text-slate-500">
-                Akumulasi dari{' '}
-                <strong className="font-semibold text-slate-700 tabular-nums">
-                  {unitActiveDaysCount} hari layanan
-                </strong>{' '}
-                Unit HD
-              </p>
-            </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#0B5A8E] border border-sky-100">
-              <Users className="h-5 w-5" />
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <p className="text-xs font-medium text-slate-500">
+              Total Treatment Unit HD ({selectedMonthName})
+            </p>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span className="font-mono text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
+                {monthlyApprovedUnit.length}
+              </span>
+              <span className="text-xs text-slate-500 tabular-nums">
+                sesi · {unitActiveDaysCount} hari layanan
+              </span>
             </div>
           </div>
         </div>
       )}
 
       {isAdmin && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Perawat & Staf Aktif</span>
+              <span className="text-xs font-medium">Staf Aktif</span>
               <Users className="h-4 w-4 text-teal-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {activeStaffCount}
             </p>
-            <p className="mt-1 text-xs text-slate-500">Terdaftar di direktori unit</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Mesin HD Siap / Terpakai</span>
+              <span className="text-xs font-medium">Mesin HD Siap</span>
               <Cpu className="h-4 w-4 text-[#0B5A8E]" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {readyMachinesCount}{' '}
               <span className="text-sm font-normal text-slate-400">/ {machines.length}</span>
             </p>
-            <p className="mt-1 text-xs text-slate-500">Status Ready & In Use</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Pasien Reguler Aktif</span>
+              <span className="text-xs font-medium">Pasien Reguler</span>
               <UserSquare2 className="h-4 w-4 text-emerald-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {activePatientsCount}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Dari {regularPatients.length} pasien reguler
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              dari {regularPatients.length} terdaftar
               {nonRegularPatientsCount > 0 ? ` · ${nonRegularPatientsCount} non-reguler` : ''}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium">Logbook ({selectedMonthName})</span>
               <FileCheck2 className="h-4 w-4 text-indigo-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {monthlyAllUnit.length}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {monthlyApprovedUnit.length} terverifikasi · {pendingCount} menunggu verifikasi
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {monthlyApprovedUnit.length} approved · {pendingCount} pending
             </p>
           </div>
         </div>
       )}
 
       {isManagerial && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
               <span className="text-xs font-medium">
-                Treatment Terverifikasi ({selectedMonthName})
+                Approved ({selectedMonthName})
               </span>
               <CheckCircle2 className="h-4 w-4 text-teal-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {monthlyApprovedUnit.length}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Dari {monthlyAllUnit.length} total entri bulan ini
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              dari {monthlyAllUnit.length} entri
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Kesiapan Mesin HD</span>
+              <span className="text-xs font-medium">Kesiapan Mesin</span>
               <Cpu className="h-4 w-4 text-[#0B5A8E]" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {machines.length > 0 ? Math.round((readyMachinesCount / machines.length) * 100) : 0}%
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              {readyMachinesCount} dari {machines.length} unit operasional
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {readyMachinesCount}/{machines.length} unit
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Rasio Insiden / Komplikasi</span>
+              <span className="text-xs font-medium">Rasio Komplikasi</span>
               <AlertTriangle className="h-4 w-4 text-amber-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {complicationRate}%
             </p>
-            <p className="mt-1 text-xs text-slate-500">Pada sesi HD terverifikasi</p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 backdrop-blur-sm p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex items-center justify-between text-slate-500">
-              <span className="text-xs font-medium">Pasien Rutin Aktif</span>
+              <span className="text-xs font-medium">Pasien Aktif</span>
               <UserSquare2 className="h-4 w-4 text-emerald-600" />
             </div>
-            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
               {activePatientsCount}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Didukung {doctors.filter((d) => d.status === 'Aktif').length} Dokter DPJP
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {doctors.filter((d) => d.status === 'Aktif').length} DPJP aktif
             </p>
           </div>
         </div>
@@ -636,7 +602,7 @@ export function DashboardPage({
         singleSeriesOnly={isCoordinator}
         subtitle={
           isCoordinator
-            ? `Tren volume data dialisis yang sudah terverifikasi setahun penuh (Januari – Desember ${selectedYear}) dengan sorotan fokus pada bulan ${selectedMonthName}. Klik batang bulan untuk melihat angka rekap pada bulan tersebut.`
+            ? `Volume dialisis terverifikasi tahun ${selectedYear} (fokus: ${selectedMonthName}).`
             : undefined
         }
       />

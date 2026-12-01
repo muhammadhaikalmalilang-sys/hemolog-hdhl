@@ -1,22 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
-  AlertTriangle,
-  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
+  FileDown,
   FileSpreadsheet,
   Filter,
   Search,
-  Users,
 } from 'lucide-react';
 import {
   formatDateId,
   formatMonthLabel,
 } from '../lib/formatters';
 import { exportComplicationsExcel } from '../lib/excelExport';
+import { exportComplicationsPdf } from '../lib/complicationsPdf';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { useToast } from '../context/ToastContext';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
+import { ExportMenuButton } from '../components/ui/ExportMenuButton';
 import { VerificationBadge } from '../components/ui/StatusBadge';
 import type {
   LogbookEntry,
@@ -182,6 +183,8 @@ export function ComplicationsPage({
   const [searchTerm, setSearchTerm] = useState('');
   const [detailEntryId, setDetailEntryId] = useState<string | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const machineMap = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
 
@@ -424,44 +427,99 @@ export function ComplicationsPage({
     }
   };
 
+  const handleExportPdf = () => {
+    if (exportingPdf || filteredEpisodes.length === 0) return;
+    setExportingPdf(true);
+    try {
+      const suffix =
+        periodMode === 'date' ? dateFilter : periodMode === 'month' ? monthFilter : 'semua-periode';
+      const statusLabel =
+        statusFilter === 'ALL'
+          ? 'Semua Status'
+          : statusFilter === 'Approved'
+          ? 'Khusus Approved'
+          : statusFilter === 'Pending'
+          ? 'Menunggu Verifikasi'
+          : 'Revisi / Draft';
+
+      exportComplicationsPdf({
+        filename: `REKAP-KOMPLIKASI-HD-${suffix}`,
+        periodLabel,
+        statusLabel,
+        totalEpisodes: summaryStats.totalEpisodes,
+        affectedPatients: summaryStats.affectedPatients,
+        ratePct: summaryStats.ratePct,
+        totalActionsInScope: summaryStats.totalActionsInScope,
+        categories: categoryBreakdown,
+        episodes: filteredEpisodes.map((ep) => ({
+          date: ep.entry.date,
+          shift: ep.entry.shift,
+          bedMachine: ep.bedMachine,
+          patientName: ep.entry.patientName,
+          patientRm: ep.entry.patientRm || '-',
+          detailText: ep.detailText,
+          time: ep.time,
+          advice: ep.advice,
+          nurseName: ep.entry.nurseName,
+          verificationStatus: ep.entry.verificationStatus,
+        })),
+      });
+      showToast('PDF Rekap Komplikasi berhasil diunduh.', 'success');
+    } catch {
+      showToast('Gagal membuat PDF Rekap Komplikasi.', 'error');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-lg font-bold text-slate-900">
-            Data Komplikasi Intra-HD Unit Hemodialisis
+            Data Komplikasi Intra-HD
           </h2>
           <p className="text-xs text-slate-500">
-            Rekapitulasi total komplikasi pasien seluruh unit HD berdasarkan status verifikasi logbook dan periode dinas.
+            Rekapitulasi komplikasi pasien unit HD · {periodLabel}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handleExportExcel()}
-          disabled={exportingExcel || filteredEpisodes.length === 0}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap w-fit"
-        >
-          <FileSpreadsheet className="h-4 w-4" />
-          {exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel'}
-        </button>
+        <ExportMenuButton
+          busy={exportingExcel || exportingPdf}
+          busyLabel="Membuat..."
+          items={[
+            {
+              id: 'pdf',
+              label: exportingPdf ? 'Membuat PDF...' : 'Download PDF Rekap',
+              hint: 'A4 Landscape · Ringkas untuk rapat mutu',
+              icon: FileDown,
+              onClick: handleExportPdf,
+              disabled: exportingPdf || filteredEpisodes.length === 0,
+              tone: 'sky',
+            },
+            {
+              id: 'excel',
+              label: exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel (.xlsx)',
+              hint: 'Spreadsheet detail kejadian',
+              icon: FileSpreadsheet,
+              onClick: () => void handleExportExcel(),
+              disabled: exportingExcel || filteredEpisodes.length === 0,
+              tone: 'emerald',
+            },
+          ]}
+        />
       </div>
 
       {archiveLoading && (
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-medium text-[#0B5A8E]">
-          Memuat data komplikasi dan rincian logbook dari arsip Supabase...
+          Memuat data komplikasi dari arsip...
         </div>
       )}
 
       {/* Filter Panel */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <Filter className="h-3.5 w-3.5 text-[#0B5A8E]" />
-            <span>Filter Data Komplikasi ({periodLabel})</span>
-          </div>
-
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1">
             {(
               [
@@ -484,9 +542,28 @@ export function ComplicationsPage({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters((v) => !v)}
+            className="sm:hidden inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700"
+            aria-expanded={showMobileFilters}
+          >
+            <Filter className="h-3.5 w-3.5 text-[#0B5A8E]" />
+            <span>Filter</span>
+            {showMobileFilters ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div
+          className={`${
+            showMobileFilters ? 'grid' : 'hidden sm:grid'
+          } grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5 border-t border-slate-100 pt-2.5`}
+        >
           {/* Period Input */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
@@ -598,108 +675,81 @@ export function ComplicationsPage({
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-rose-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Total Kejadian Komplikasi
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-              <AlertTriangle className="h-4 w-4" />
-            </span>
+      {/* Single-Surface Summary Strip */}
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+          <div className="p-3.5 sm:p-4">
+            <span className="text-[11px] font-medium text-slate-500">Total Kejadian</span>
+            <p className="mt-1 font-mono text-xl sm:text-2xl font-bold text-rose-700 tabular-nums">
+              {summaryStats.totalEpisodes}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Dari {summaryStats.affectedActions} tindakan
+            </p>
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {summaryStats.totalEpisodes}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Dari {summaryStats.affectedActions} tindakan ber-komplikasi ({statusFilter === 'ALL' ? 'semua status' : statusFilter})
-          </p>
-        </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Pasien Terdampak &amp; Rasio
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-[#0B5A8E]">
-              <Users className="h-4 w-4" />
-            </span>
+          <div className="p-3.5 sm:p-4 border-l border-slate-100 lg:border-l-0">
+            <span className="text-[11px] font-medium text-slate-500">Pasien &amp; Rasio</span>
+            <p className="mt-1 font-mono text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
+              {summaryStats.affectedPatients}{' '}
+              <span className="text-xs font-medium text-slate-500">pasien</span>
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {summaryStats.ratePct}% dari {summaryStats.totalActionsInScope} HD
+            </p>
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
-            {summaryStats.affectedPatients}{' '}
-            <span className="text-sm font-semibold text-slate-500">pasien</span>
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Rasio {summaryStats.ratePct}% dari {summaryStats.totalActionsInScope} tindakan HD
-          </p>
-        </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Komplikasi Terbanyak
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-              <Activity className="h-4 w-4" />
-            </span>
+          <div className="p-3.5 sm:p-4">
+            <span className="text-[11px] font-medium text-slate-500">Terbanyak</span>
+            <p className="mt-1 truncate font-display text-base sm:text-lg font-bold text-slate-900">
+              {summaryStats.topCategory ? summaryStats.topCategory.category : '-'}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {summaryStats.topCategory
+                ? `${summaryStats.topCategory.count} kejadian (${summaryStats.topCategory.pct}%)`
+                : 'Nihil'}
+            </p>
           </div>
-          <p className="mt-2 truncate font-display text-lg font-bold text-slate-900">
-            {summaryStats.topCategory ? summaryStats.topCategory.category : '-'}
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {summaryStats.topCategory
-              ? `${summaryStats.topCategory.count} kejadian (${summaryStats.topCategory.pct}% dari total)`
-              : 'Belum ada komplikasi pada filter ini'}
-          </p>
-        </div>
 
-        <div className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Komplikasi Approved vs Lainnya
-            </span>
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-            </span>
+          <div className="p-3.5 sm:p-4 border-l border-slate-100 lg:border-l-0">
+            <span className="text-[11px] font-medium text-slate-500">Approved vs Lain</span>
+            <p className="mt-1 font-mono text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">
+              {verificationComparison.approvedEpisodes}{' '}
+              <span className="text-xs font-medium text-slate-400">
+                / {verificationComparison.totalAllStatusEpisodes}
+              </span>
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              Menunggu/Lain: {verificationComparison.pendingOrOtherEpisodes}
+            </p>
           </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
-            {verificationComparison.approvedEpisodes}{' '}
-            <span className="text-xs font-semibold text-slate-500">
-              / {verificationComparison.totalAllStatusEpisodes} total
-            </span>
-          </p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Approved: {verificationComparison.approvedEpisodes} · Menunggu/Lain:{' '}
-            {verificationComparison.pendingOrOtherEpisodes}
-          </p>
         </div>
       </div>
 
-      {/* Category Breakdown Card */}
+      {/* Category Breakdown List (Flattened, No Nested Card Borders) */}
       {categoryBreakdown.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100">
             <div>
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Rekapitulasi per Jenis Komplikasi
+              <h3 className="text-xs font-bold text-slate-900">
+                Rekap per Jenis Komplikasi
               </h3>
               <p className="text-[11px] text-slate-500">
-                Klik baris jenis komplikasi untuk menyaring daftar kejadian di bawah.
+                Pilih jenis untuk menyaring daftar kejadian di bawah.
               </p>
             </div>
             {categoryFilter !== 'ALL' && (
               <button
                 type="button"
                 onClick={() => setCategoryFilter('ALL')}
-                className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
               >
-                Tampilkan Semua Jenis
+                Tampilkan Semua
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:gap-px bg-slate-100">
             {categoryBreakdown.map((item) => {
               const active = categoryFilter === item.category;
               return (
@@ -709,28 +759,30 @@ export function ComplicationsPage({
                   onClick={() =>
                     setCategoryFilter((prev) => (prev === item.category ? 'ALL' : item.category))
                   }
-                  className={`text-left rounded-lg border p-3 transition-colors ${
-                    active
-                      ? 'border-rose-400 bg-rose-50/70'
-                      : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70'
+                  className={`text-left px-4 py-3 transition-colors ${
+                    active ? 'bg-rose-50/80' : 'bg-white hover:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-900 truncate">
+                    <span
+                      className={`text-xs font-semibold truncate ${
+                        active ? 'text-rose-800' : 'text-slate-900'
+                      }`}
+                    >
                       {item.category}
                     </span>
                     <span className="font-mono text-xs font-bold text-rose-700 tabular-nums shrink-0">
                       {item.count} ({item.pct}%)
                     </span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full bg-rose-600"
                       style={{ width: `${Math.min(100, Math.max(4, item.pct))}%` }}
                     />
                   </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-slate-500">
-                    <span>{item.patientCount} pasien terdampak</span>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                    <span>{item.patientCount} pasien</span>
                     <span>Approved: {item.approvedCount}</span>
                   </div>
                 </button>
@@ -741,17 +793,14 @@ export function ComplicationsPage({
       )}
 
       {/* Detail Table */}
-      <div className="rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
-        <div className="bg-[#0e3a53] px-4 py-3 text-white flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-xs sm:text-sm font-bold uppercase tracking-wide">
-              Daftar Kejadian Komplikasi, Tatalaksana &amp; Advis DPJP
-            </h3>
-            <p className="mt-0.5 text-[11px] text-sky-100">
-              Periode: {periodLabel} &nbsp;|&nbsp; Total ditampilkan: {filteredEpisodes.length}{' '}
-              kejadian
-            </p>
-          </div>
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="bg-[#0e3a53] px-4 py-2.5 text-white flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display text-xs sm:text-sm font-bold tracking-wide">
+            Daftar Kejadian Komplikasi &amp; Advis DPJP
+          </h3>
+          <span className="font-mono text-[11px] text-sky-100 tabular-nums">
+            {filteredEpisodes.length} kejadian
+          </span>
         </div>
 
         {filteredEpisodes.length === 0 ? (
@@ -775,16 +824,16 @@ export function ComplicationsPage({
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
                       <VerificationBadge status={ep.entry.verificationStatus} />
-                      <span className="font-mono text-[10.5px] font-semibold text-slate-600">
+                      <span className="font-mono text-[10.5px] text-slate-500">
                         Shift {ep.entry.shift} · {ep.time}
                       </span>
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-rose-100 bg-rose-50/70 p-2.5 space-y-1">
+                  <div className="space-y-0.5 text-[11px]">
                     <p className="font-semibold text-rose-700">{ep.detailText}</p>
-                    <p className="text-[11px] text-slate-700">
-                      <span className="font-semibold text-slate-900">Tatalaksana / Advis: </span>
+                    <p className="text-slate-600">
+                      <span className="font-semibold text-slate-800">Advis: </span>
                       {ep.advice}
                     </p>
                   </div>
