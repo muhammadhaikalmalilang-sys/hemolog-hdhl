@@ -217,18 +217,86 @@ export function QuickAddPatientModal({
                 <option value="AVG">AVG</option>
               </select>
             </div>
-            <div>
-              <label className="block font-medium text-slate-700 mb-1">Keterangan / Kategori Layanan</label>
+            <div className="sm:col-span-2">
+              <label className="block font-medium text-slate-700 mb-1.5">
+                Keterangan / Kategori Layanan
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                {(
+                  [
+                    { label: 'HD CITO Rawat Inap', value: 'HD CITO · Rawat Inap' },
+                    { label: 'Rawat Inap Elektif', value: 'Rawat Inap / Sementara' },
+                    { label: 'IGD / CITO HD', value: 'IGD / Cito HD' },
+                    {
+                      label: 'Non-Reguler Shift Ini',
+                      value: getDefaultNonRegularLabel(defaultDayName, defaultShift || 'Pagi'),
+                    },
+                  ] as const
+                ).map((preset) => {
+                  const isActive =
+                    preset.label === 'HD CITO Rawat Inap'
+                      ? /cito/i.test(routineSchedule) && /rawat inap/i.test(routineSchedule)
+                      : routineSchedule.trim().toLowerCase() === preset.value.toLowerCase();
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setRoutineSchedule(preset.value)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        isActive
+                          ? preset.label === 'HD CITO Rawat Inap'
+                            ? 'border-rose-600 bg-rose-600 text-white'
+                            : 'border-[#0B5A8E] bg-[#0B5A8E] text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {/cito/i.test(routineSchedule) && /rawat inap/i.test(routineSchedule) && (
+                <div className="flex flex-wrap items-center gap-1.5 mb-2 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1.5">
+                  <span className="text-[11px] font-semibold text-rose-900 mr-1">
+                    Bangsal (Opsional):
+                  </span>
+                  {(['CAMELIA', 'DAHLIA', 'ICU', 'IGD'] as const).map((ward) => {
+                    const wardActive = new RegExp(`\\b${ward}\\b`, 'i').test(routineSchedule);
+                    return (
+                      <button
+                        key={ward}
+                        type="button"
+                        onClick={() =>
+                          setRoutineSchedule(
+                            wardActive
+                              ? 'HD CITO · Rawat Inap'
+                              : `HD CITO · Rawat Inap (${ward})`
+                          )
+                        }
+                        className={`rounded border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                          wardActive
+                            ? 'border-rose-600 bg-rose-600 text-white'
+                            : 'border-rose-200 bg-white text-rose-800 hover:bg-rose-100'
+                        }`}
+                      >
+                        {ward}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <input
                 type="text"
                 required
                 list="quick-add-hd-schedule-presets"
                 value={routineSchedule}
                 onChange={(e) => setRoutineSchedule(e.target.value)}
-                placeholder="Contoh: Non-Reguler / Cito / Rawat Inap"
+                placeholder="Contoh: HD CITO · Rawat Inap (ICU)"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
               />
               <datalist id="quick-add-hd-schedule-presets">
+                <option value="HD CITO · Rawat Inap" />
+                <option value="HD CITO · Rawat Inap (ICU)" />
                 <option value="Non-Reguler / Cito (Insidental)" />
                 <option value="Rawat Inap / Sementara" />
                 <option value="Traveling HD / Tamu" />

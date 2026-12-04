@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Eye,
   FileDown,
@@ -20,7 +22,9 @@ import {
   formatDateId,
   formatFullDayDateId,
   formatMonthLabel,
+  getCitoAssistantInfo,
   getDayNameId,
+  shiftIsoDate,
 } from '../lib/formatters';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -228,11 +232,13 @@ export function PatientReportsPage({
       }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
+        const assistant = getCitoAssistantInfo(item);
         const hit =
           item.patientName.toLowerCase().includes(q) ||
           item.patientRm.toLowerCase().includes(q) ||
           item.doctorName.toLowerCase().includes(q) ||
           item.nurseName.toLowerCase().includes(q) ||
+          Boolean(assistant && assistant.name.toLowerCase().includes(q)) ||
           item.machineNumber.toLowerCase().includes(q) ||
           item.nursingNotes.toLowerCase().includes(q);
         if (!hit) return false;
@@ -407,16 +413,23 @@ export function PatientReportsPage({
 
   const nurseBreakdown = useMemo(() => {
     const map = new Map<string, { nurseId: string; nurseName: string; count: number }>();
-    for (const item of shiftFilteredServices) {
-      const existing = map.get(item.nurseId);
+    const addNurseCount = (uid: string, name: string) => {
+      const existing = map.get(uid);
       if (existing) {
         existing.count += 1;
       } else {
-        map.set(item.nurseId, {
-          nurseId: item.nurseId,
-          nurseName: item.nurseName || 'Perawat HD',
+        map.set(uid, {
+          nurseId: uid,
+          nurseName: name || 'Perawat HD',
           count: 1,
         });
+      }
+    };
+    for (const item of shiftFilteredServices) {
+      addNurseCount(item.nurseId, item.nurseName || 'Perawat HD');
+      const assistant = getCitoAssistantInfo(item);
+      if (assistant && assistant.uid !== item.nurseId) {
+        addNurseCount(assistant.uid, assistant.name);
       }
     }
     return Array.from(map.values()).sort((a, b) => a.nurseName.localeCompare(b.nurseName));
@@ -1067,8 +1080,8 @@ export function PatientReportsPage({
       )}
 
       {/* Filters */}
-      <div className="no-print rounded-xl border border-slate-200 bg-white p-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="no-print rounded-xl border border-slate-200 bg-white p-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="lg:col-span-3">
           <label
             htmlFor="patient-report-patient"
             className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -1091,7 +1104,7 @@ export function PatientReportsPage({
           </select>
         </div>
 
-        <div>
+        <div className="lg:col-span-2">
           <label
             htmlFor="patient-report-month"
             className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -1111,14 +1124,34 @@ export function PatientReportsPage({
           />
         </div>
 
-        <div>
+        <div className="lg:col-span-4">
           <label
             htmlFor="patient-report-date"
             className="block text-[11px] font-semibold text-slate-600 mb-1"
           >
             Tanggal Dinas
           </label>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                const base =
+                  dateFilter ||
+                  (monthFilter && monthFilter === todayDate.slice(0, 7)
+                    ? todayDate
+                    : monthFilter
+                    ? `${monthFilter}-01`
+                    : todayDate);
+                const nextDate = shiftIsoDate(base, -1, todayDate);
+                setDateFilter(nextDate);
+                setMonthFilter(nextDate.slice(0, 7));
+              }}
+              className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+              aria-label="Tanggal sebelumnya"
+              title="Hari sebelumnya"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
             <input
               id="patient-report-date"
               type="date"
@@ -1129,13 +1162,33 @@ export function PatientReportsPage({
                 setDateFilter(val);
                 if (val) setMonthFilter(val.slice(0, 7));
               }}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={() => {
+                const base =
+                  dateFilter ||
+                  (monthFilter && monthFilter === todayDate.slice(0, 7)
+                    ? todayDate
+                    : monthFilter
+                    ? `${monthFilter}-01`
+                    : todayDate);
+                const nextDate = shiftIsoDate(base, 1, todayDate);
+                setDateFilter(nextDate);
+                setMonthFilter(nextDate.slice(0, 7));
+              }}
+              className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+              aria-label="Tanggal berikutnya"
+              title="Hari berikutnya"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
             {dateFilter ? (
               <button
                 type="button"
                 onClick={() => setDateFilter('')}
-                className="rounded-lg border border-slate-300 px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 shrink-0"
+                className="h-[34px] rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 shrink-0 whitespace-nowrap"
                 title="Tampilkan seluruh bulan"
               >
                 Sebulan
@@ -1147,7 +1200,7 @@ export function PatientReportsPage({
                   setDateFilter(todayDate);
                   setMonthFilter(todayDate.slice(0, 7));
                 }}
-                className="rounded-lg border border-slate-300 px-2.5 py-2 text-[11px] font-semibold text-[#0B5A8E] hover:bg-sky-50 shrink-0"
+                className="h-[34px] rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-[#0B5A8E] hover:bg-sky-50 shrink-0 whitespace-nowrap"
                 title="Kembali ke hari aktif"
               >
                 Hari Ini
@@ -1156,7 +1209,7 @@ export function PatientReportsPage({
           </div>
         </div>
 
-        <div>
+        <div className="lg:col-span-3">
           <label
             htmlFor="patient-report-search"
             className="block text-[11px] font-semibold text-slate-600 mb-1"
@@ -1535,6 +1588,15 @@ export function PatientReportsPage({
                           <span className="text-slate-500">Perawat: </span>
                           <span className="font-medium text-slate-800">{s.nurseName}</span> (Shift{' '}
                           {s.shift})
+                          {(() => {
+                            const asst = getCitoAssistantInfo(s);
+                            if (!asst) return null;
+                            return (
+                              <span className="block text-[10.5px] font-semibold text-rose-700">
+                                + {asst.name} (Tim CITO)
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div className="col-span-2">
                           <span className="text-slate-500">TD Intra HD: </span>
@@ -1834,6 +1896,15 @@ export function PatientReportsPage({
                           <div className="font-medium text-slate-900 leading-tight">
                             {s.nurseName}
                           </div>
+                          {(() => {
+                            const asst = getCitoAssistantInfo(s);
+                            if (!asst) return null;
+                            return (
+                              <div className="f4-patient-sub text-[9.5px] font-semibold text-rose-700 leading-tight mt-0.5">
+                                + {asst.name} (Tim CITO)
+                              </div>
+                            );
+                          })()}
                           <div className="f4-patient-sub text-[9.5px] font-mono text-slate-500 mt-0.5">
                             Shift {s.shift}
                           </div>

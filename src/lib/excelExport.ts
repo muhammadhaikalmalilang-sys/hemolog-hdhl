@@ -1,5 +1,9 @@
 import ExcelJS from 'exceljs';
-import { formatDateId, formatVerificationStatusLabel } from './formatters';
+import {
+  formatDateId,
+  formatLogbookNurseTeamLabel,
+  formatVerificationStatusLabel,
+} from './formatters';
 import type { PatientReportPdfMeta, PatientReportPdfRow, PatientReportPdfSummary } from './patientReportPdf';
 import type { LogbookEntry, ReportEntry, VerificationStatus } from '../types';
 
@@ -606,7 +610,7 @@ export async function exportPatientServicesExcel(input: PatientServicesExcelInpu
       s.postBp || '-',
       transfusiText,
       epoText,
-      `${s.nurseName}\nShift ${s.shift}`,
+      `${formatLogbookNurseTeamLabel(s)}\nShift ${s.shift}`,
       statusLabel,
     ];
 

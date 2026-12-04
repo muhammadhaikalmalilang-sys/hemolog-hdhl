@@ -40,9 +40,12 @@ import {
   clampString,
   formatDateId,
   formatVerificationStatusLabel,
+  getCitoAssistantInfo,
   getCurrentMonthKey,
   getDayNameId,
   getLogbookSubmissionAccess,
+  isLogbookCitoCase,
+  isNurseCreditedOnLogbook,
   isPatientScheduledOnDay,
   isRegularPatient,
   SUBMISSION_WINDOW_WIB,
@@ -575,14 +578,14 @@ export function LogbookPage({
     return firstUnused?.id || '';
   }, [draftMachineId, machines, lockedMachinesForSlot, availableMachineOptions]);
 
-  // 5. Combined Daftar Pasien Shift Ini (queued patients + already inputted entries by this nurse for this date & shift)
+  // 5. Combined Daftar Pasien Shift Ini (queued patients + already inputted / Tim CITO entries for this date & shift)
   const ownShiftLogbooks = useMemo(
     () =>
       logbooks.filter(
         (lb) =>
           lb.date === inputDate &&
           lb.shift === activeShift &&
-          lb.nurseId === userProfile?.uid
+          isNurseCreditedOnLogbook(lb, userProfile?.uid || '')
       ),
     [logbooks, inputDate, activeShift, userProfile?.uid]
   );
@@ -686,6 +689,7 @@ export function LogbookPage({
       machineId: string;
       machineNumber: string;
       ownEntry: LogbookEntry | null;
+      isCompanionEntry: boolean;
       lockInfo: { nurseId: string; nurseName: string; status: string; logbookId: string } | null;
       fromSavedLogbook: boolean;
     }[] = [];
@@ -699,6 +703,7 @@ export function LogbookPage({
         machineId: lb.machineId,
         machineNumber: lb.machineNumber,
         ownEntry: lb,
+        isCompanionEntry: lb.nurseId !== userProfile?.uid,
         lockInfo: lockedPatientsForInputDate.get(pat.id) || null,
         fromSavedLogbook: true,
       });
@@ -719,6 +724,7 @@ export function LogbookPage({
         machineId: slot.machineId,
         machineNumber: mac?.machineNumber || machines[0]?.machineNumber || '-',
         ownEntry: null,
+        isCompanionEntry: false,
         lockInfo,
         fromSavedLogbook: false,
       });
@@ -747,6 +753,7 @@ export function LogbookPage({
         machineId: lk.machineId,
         machineNumber: mac?.machineNumber || lk.machineNumber || '-',
         ownEntry: null,
+        isCompanionEntry: false,
         lockInfo,
         fromSavedLogbook: false,
       });
@@ -784,10 +791,12 @@ export function LogbookPage({
       if (statusFilter !== 'ALL' && item.verificationStatus !== statusFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
+        const assistant = getCitoAssistantInfo(item);
         const hit =
           item.patientName.toLowerCase().includes(q) ||
           item.patientRm.toLowerCase().includes(q) ||
           item.nurseName.toLowerCase().includes(q) ||
+          Boolean(assistant && assistant.name.toLowerCase().includes(q)) ||
           item.machineNumber.toLowerCase().includes(q) ||
           item.actionCategory.toLowerCase().includes(q);
         if (!hit) return false;
@@ -1465,9 +1474,7 @@ export function LogbookPage({
               >
                 <option value="Pagi">Shift Pagi (07.00–14.00 WIB)</option>
                 <option value="Siang">Shift Siang (12.00–19.00 WIB)</option>
-                {hasHistoricalMalam && (
-                  <option value="Malam">Shift Malam (21.00–07.00 WIB)</option>
-                )}
+                <option value="Malam">Shift Malam (21.00–07.00 WIB · On-Call/CITO)</option>
               </select>
             </div>
           </div>
@@ -2090,6 +2097,9 @@ export function LogbookPage({
                     {shiftPatientList.map((item, idx) => {
                       const pat = item.patient;
                       const own = item.ownEntry;
+                      const isCompanionEntry = item.isCompanionEntry;
+                      const citoAssistant = own ? getCitoAssistantInfo(own) : null;
+                      const isCitoItem = own ? isLogbookCitoCase(own) : false;
                       const ownSubAccess = own
                         ? getLogbookSubmissionAccess(own.date, own.shift, own, nowMs)
                         : null;
@@ -2097,12 +2107,14 @@ export function LogbookPage({
                         own?.verificationStatus === 'Revision' &&
                         Boolean(ownSubAccess?.revisionExpired);
                       const canContinueOwn =
+                        !isCompanionEntry &&
                         own &&
                         (own.verificationStatus === 'Draft' ||
                           (own.verificationStatus === 'Revision' && !revisionExpired));
                       const isPendingOrApproved =
                         own &&
-                        (own.verificationStatus === 'Pending' ||
+                        (isCompanionEntry ||
+                          own.verificationStatus === 'Pending' ||
                           own.verificationStatus === 'Approved' ||
                           revisionExpired);
                       const isChangingMachine = changingMachinePatientId === pat.id;
@@ -2170,11 +2182,32 @@ export function LogbookPage({
                                     Non-Reguler
                                   </span>
                                 )}
+                                {own && isCitoItem && (
+                                  <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">
+                                    {own.wizardDetails?.section3?.serviceStatus === 'Rawat Inap'
+                                      ? `HD CITO · Rawat Inap${
+                                          own.wizardDetails.section3.inpatientWard
+                                            ? ` (${own.wizardDetails.section3.inpatientWard})`
+                                            : ''
+                                        }`
+                                      : 'HD CITO'}
+                                  </span>
+                                )}
                                 {own ? (
                                   <VerificationBadge status={own.verificationStatus} />
                                 ) : (
                                   <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                                     Siap Diinput (Bagian I–VIII)
+                                  </span>
+                                )}
+                                {own && isCompanionEntry && (
+                                  <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10.5px] font-semibold text-rose-800">
+                                    Tim CITO · Pendamping (Primer: {own.nurseName})
+                                  </span>
+                                )}
+                                {own && !isCompanionEntry && citoAssistant && (
+                                  <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10.5px] font-semibold text-rose-800">
+                                    Tim CITO · + {citoAssistant.name}
                                   </span>
                                 )}
                                 {own?.verificationStatus === 'Revision' &&
@@ -2533,6 +2566,15 @@ export function LogbookPage({
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                               <span className="truncate">
                                 Perawat: <strong className="text-slate-700">{item.nurseName}</strong>
+                                {(() => {
+                                  const asst = getCitoAssistantInfo(item);
+                                  if (!asst) return null;
+                                  return (
+                                    <span className="ml-1 font-semibold text-rose-700">
+                                      + {asst.name} (Tim CITO)
+                                    </span>
+                                  );
+                                })()}
                               </span>
                               {item.targetVerifierName && item.verificationStatus === 'Pending' && (
                                 <span className="truncate">Ke: {item.targetVerifierName}</span>
@@ -2652,6 +2694,15 @@ export function LogbookPage({
                                 </td>
                                 <td className="px-4 py-3">
                                   <div className="font-medium text-slate-800">{item.nurseName}</div>
+                                  {(() => {
+                                    const asst = getCitoAssistantInfo(item);
+                                    if (!asst) return null;
+                                    return (
+                                      <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                                        + {asst.name} (Tim CITO)
+                                      </div>
+                                    );
+                                  })()}
                                   <div className="mt-1">
                                     <ShiftBadge shift={item.shift} />
                                   </div>

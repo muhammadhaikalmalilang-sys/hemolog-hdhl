@@ -210,7 +210,7 @@ export interface LogbookWizardDetails {
   };
   section3: {
     serviceStatus?: 'Rawat Jalan' | 'Rawat Inap' | '';
-    inpatientWard?: 'CAMELIA' | 'DAHLIA' | 'ICU' | '';
+    inpatientWard?: 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | '';
     citoStatus?: 'Tidak' | 'Ya' | '';
     patientCategory?: 'Reguler' | 'Isolasi Hepatitis B' | 'Isolasi Hepatitis C/HIV' | '';
     dryWeight: number;
@@ -229,6 +229,8 @@ export interface LogbookWizardDetails {
     cannulationDone: boolean;
     vascularNurseId?: string;
     vascularNurseName?: string;
+    citoAssistantNurseId?: string;
+    citoAssistantNurseName?: string;
     accessDetailNote?: string;
     ciminoNote?: string;
     cdlNote?: string;

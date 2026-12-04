@@ -393,7 +393,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             schedules={schedules}
             onNavigate={setActiveMenu}
             archiveLoading={archiveLoading}
-            onEnsureMonthLoaded={ensureMonthLoaded}
+            onEnsureMonthLoaded={ensureMonthDetailsLoaded}
           />
         );
       case 'logbook':
@@ -471,8 +471,8 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             machineLocks={machineLocks}
             formTemplate={formTemplate}
             archiveLoading={archiveLoading}
-            onEnsureMonthLoaded={ensureMonthLoaded}
-            onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}
+            onEnsureMonthLoaded={ensureMonthDetailsLoaded}
+            onEnsureAllArchivesLoaded={ensureAllArchiveDetailsLoaded}
           />
         );
       case 'laporan_pasien':

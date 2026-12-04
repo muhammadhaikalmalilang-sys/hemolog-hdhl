@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   FileDown,
   FileSpreadsheet,
   Lock,
@@ -19,9 +21,11 @@ import {
   clampString,
   formatDateId,
   formatFullDayDateId,
+  getCitoAssistantInfo,
   getDayNameId,
   isPatientScheduledOnDay,
   isRegularPatient,
+  shiftIsoDate,
 } from '../lib/formatters';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -784,14 +788,25 @@ export function PjShiftReportsPage({
     const inputtingNurseMap = new Map<string, { name: string; role?: string }>();
     for (const lb of nurseSourceEntries) {
       const key = lb.nurseId || lb.nurseName;
-      if (!key || inputtingNurseMap.has(key)) continue;
-      const staffRole =
-        (lb.nurseId ? staffMap.get(lb.nurseId)?.role : undefined) ||
-        staffDirectory.find((st) => st.fullName === lb.nurseName)?.role;
-      inputtingNurseMap.set(key, {
-        name: lb.nurseName || staffMap.get(lb.nurseId)?.fullName || 'Perawat',
-        role: staffRole,
-      });
+      if (key && !inputtingNurseMap.has(key)) {
+        const staffRole =
+          (lb.nurseId ? staffMap.get(lb.nurseId)?.role : undefined) ||
+          staffDirectory.find((st) => st.fullName === lb.nurseName)?.role;
+        inputtingNurseMap.set(key, {
+          name: lb.nurseName || staffMap.get(lb.nurseId)?.fullName || 'Perawat',
+          role: staffRole,
+        });
+      }
+      const assistant = getCitoAssistantInfo(lb);
+      if (assistant && !inputtingNurseMap.has(assistant.uid)) {
+        const asstRole =
+          staffMap.get(assistant.uid)?.role ||
+          staffDirectory.find((st) => st.fullName === assistant.name)?.role;
+        inputtingNurseMap.set(assistant.uid, {
+          name: staffMap.get(assistant.uid)?.fullName || assistant.name,
+          role: asstRole,
+        });
+      }
     }
     const allNurseRoster = Array.from(inputtingNurseMap.values()).map((n) => n.name);
     const pjInputCount = Array.from(inputtingNurseMap.values()).filter(
@@ -2810,17 +2825,45 @@ export function PjShiftReportsPage({
       <div className="no-print rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+            <label
+              htmlFor="pj-report-date"
+              className="block text-[11px] font-semibold text-slate-600 mb-1"
+            >
               Tanggal Dinas
             </label>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                setSelectedDate(e.target.value);
-              }}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-800 focus:border-[#0B5A8E] focus:outline-none"
-            />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedDate((prev) => shiftIsoDate(prev, -1, liveTodayDate))
+                }
+                className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                aria-label="Tanggal sebelumnya"
+                title="Hari sebelumnya"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <input
+                id="pj-report-date"
+                type="date"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                }}
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-800 focus:border-[#0B5A8E] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedDate((prev) => shiftIsoDate(prev, 1, liveTodayDate))
+                }
+                className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                aria-label="Tanggal berikutnya"
+                title="Hari berikutnya"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div>

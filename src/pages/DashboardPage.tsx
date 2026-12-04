@@ -16,9 +16,12 @@ import { useToast } from '../context/ToastContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import {
   formatDateId,
+  formatLogbookNurseTeamLabel,
   formatMonthLabel,
+  getCitoAssistantInfo,
   getDayNameId,
   isLogbookAssignedToVerifier,
+  isNurseCreditedOnLogbook,
   isPatientScheduledOnDay,
   isRegularPatient,
   MONTH_NAMES_ID,
@@ -123,7 +126,7 @@ export function DashboardPage({
   const monthlyApprovedPersonal = useMemo(
     () =>
       approvedLogbooks.filter(
-        (l) => l.monthKey === selectedMonthKey && l.nurseId === userProfile.uid
+        (l) => l.monthKey === selectedMonthKey && isNurseCreditedOnLogbook(l, userProfile.uid)
       ),
     [approvedLogbooks, selectedMonthKey, userProfile.uid]
   );
@@ -196,6 +199,18 @@ export function DashboardPage({
       existing.count += 1;
       existing.ufTotal += Number(item.ufAchieved || 0);
       counts.set(item.nurseId, existing);
+
+      const assistant = getCitoAssistantInfo(item);
+      if (assistant && assistant.uid !== item.nurseId) {
+        const asstExisting = counts.get(assistant.uid) || {
+          name: assistant.name,
+          count: 0,
+          ufTotal: 0,
+        };
+        asstExisting.count += 1;
+        asstExisting.ufTotal += Number(item.ufAchieved || 0);
+        counts.set(assistant.uid, asstExisting);
+      }
     }
     return Array.from(counts.values()).sort((a, b) => b.count - a.count).slice(0, 5);
   }, [monthlyApprovedUnit]);
@@ -726,7 +741,7 @@ export function DashboardPage({
                       <VerificationBadge status={item.verificationStatus} />
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-600">
-                      <span className="truncate">Perawat: {item.nurseName}</span>
+                      <span className="truncate">Perawat: {formatLogbookNurseTeamLabel(item)}</span>
                       <ShiftBadge shift={item.shift} />
                     </div>
                   </div>
@@ -756,7 +771,7 @@ export function DashboardPage({
                         <td className="py-2.5">
                           <ShiftBadge shift={item.shift} />
                         </td>
-                        <td className="py-2.5 text-slate-600">{item.nurseName}</td>
+                        <td className="py-2.5 text-slate-600">{formatLogbookNurseTeamLabel(item)}</td>
                         <td className="py-2.5 text-right">
                           <VerificationBadge status={item.verificationStatus} />
                         </td>

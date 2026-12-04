@@ -29,6 +29,7 @@ import {
   onDbMutation,
 } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
+import { isNurseCreditedOnLogbook } from '../lib/formatters';
 import { useLiveClock } from './useLiveClock';
 import {
   DEFAULT_LOGBOOK_TEMPLATE,
@@ -1317,7 +1318,7 @@ export function useUnitData() {
   const ownLogbooks = useMemo(() => {
     const uid = authUser?.uid;
     if (!uid) return [];
-    return allLogbooks.filter((item) => item.nurseId === uid);
+    return allLogbooks.filter((item) => isNurseCreditedOnLogbook(item, uid));
   }, [allLogbooks, authUser?.uid]);
 
   // Prune orphaned logbook_locks ONLY within the loaded active month

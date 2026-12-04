@@ -24,7 +24,9 @@ import {
   clampString,
   formatDateId,
   formatMonthLabel,
+  getCitoAssistantInfo,
   getDaysInMonth,
+  isNurseCreditedOnLogbook,
 } from '../lib/formatters';
 import { exportMonthlyMatrixExcel, exportMonthlyRecapExcel } from '../lib/excelExport';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
@@ -172,6 +174,22 @@ function getVascularPerformerId(
     return staffByNameMap.get(vascName)!;
   }
   return entry.nurseId;
+}
+
+function isVascularCreditedForNurse(
+  entry: LogbookEntry,
+  nurseUid: string,
+  staffByNameMap: Map<string, string>
+): boolean {
+  if (!isSpoPointDone(entry, '3.6')) return false;
+  const performerId = getVascularPerformerId(entry, staffByNameMap);
+  if (performerId === nurseUid) return true;
+  const assistant = getCitoAssistantInfo(entry);
+  if (!assistant) return false;
+  return (
+    (assistant.uid === nurseUid || entry.nurseId === nurseUid) &&
+    (performerId === entry.nurseId || performerId === assistant.uid)
+  );
 }
 
 function formatRoleTitle(role?: UserRole | string): string {
@@ -387,6 +405,13 @@ export function MonthlyReportsPage({
     for (const lb of logbooks) {
       if (lb.monthKey === monthKey && lb.verificationStatus === 'Approved') {
         verifiedCountByNurse.set(lb.nurseId, (verifiedCountByNurse.get(lb.nurseId) || 0) + 1);
+        const assistant = getCitoAssistantInfo(lb);
+        if (assistant && assistant.uid !== lb.nurseId) {
+          verifiedCountByNurse.set(
+            assistant.uid,
+            (verifiedCountByNurse.get(assistant.uid) || 0) + 1
+          );
+        }
       }
     }
 
@@ -414,6 +439,16 @@ export function MonthlyReportsPage({
           nip: lb.nurseNip || nipByUid.get(lb.nurseId) || '-',
           role: 'Perawat Pelaksana',
           verifiedCount: verifiedCountByNurse.get(lb.nurseId) || 0,
+        });
+      }
+      const assistant = getCitoAssistantInfo(lb);
+      if (assistant && !map.has(assistant.uid)) {
+        map.set(assistant.uid, {
+          uid: assistant.uid,
+          fullName: assistant.name,
+          nip: nipByUid.get(assistant.uid) || '-',
+          role: 'Perawat Pelaksana',
+          verifiedCount: verifiedCountByNurse.get(assistant.uid) || 0,
         });
       }
     }
@@ -459,10 +494,12 @@ export function MonthlyReportsPage({
     };
   }, [nurseOptions, effectiveNurseId, userProfile]);
 
-  // All logs for selected nurse & month (to show unverified notice if applicable)
+  // All logs for selected nurse & month (primary nurse + Tim CITO companion)
   const nurseMonthAllLogs = useMemo(
     () =>
-      logbooks.filter((l) => l.monthKey === monthKey && l.nurseId === effectiveNurseId),
+      logbooks.filter(
+        (l) => l.monthKey === monthKey && isNurseCreditedOnLogbook(l, effectiveNurseId)
+      ),
     [logbooks, monthKey, effectiveNurseId]
   );
 
@@ -502,13 +539,12 @@ export function MonthlyReportsPage({
     return map;
   }, [daysInMonth, verifiedLogs]);
 
-  // Approved logbooks where the selected nurse actually performed vascular access (Bagian 3 Poin 3.6)
+  // Approved logbooks where the selected nurse gets Poin 3.6 credit (performer or Tim CITO full SPO team)
   const vascularLogsByDate = useMemo(() => {
     const map = new Map<string, LogbookEntry[]>();
     for (const d of daysInMonth) map.set(d, []);
     for (const lb of allApprovedMonthLogs) {
-      if (!isSpoPointDone(lb, '3.6')) continue;
-      if (getVascularPerformerId(lb, staffByNameMap) !== effectiveNurseId) continue;
+      if (!isVascularCreditedForNurse(lb, effectiveNurseId, staffByNameMap)) continue;
       const list = map.get(lb.date);
       if (list) list.push(lb);
     }
@@ -522,7 +558,7 @@ export function MonthlyReportsPage({
           (lb) =>
             isSpoPointDone(lb, '3.6') &&
             getVascularPerformerId(lb, staffByNameMap) === effectiveNurseId &&
-            lb.nurseId !== effectiveNurseId
+            !isNurseCreditedOnLogbook(lb, effectiveNurseId)
         )
         .sort((a, b) => {
           const dCmp = a.date.localeCompare(b.date);
@@ -863,7 +899,9 @@ export function MonthlyReportsPage({
     });
 
     return sortedNurses.map((nurse) => {
-      const nurseVerified = allApprovedMonthLogs.filter((l) => l.nurseId === nurse.uid);
+      const nurseVerified = allApprovedMonthLogs.filter((l) =>
+        isNurseCreditedOnLogbook(l, nurse.uid)
+      );
       const nurseLogsByDate = new Map<string, LogbookEntry[]>();
       const nurseVascByDate = new Map<string, LogbookEntry[]>();
       for (const d of daysInMonth) {
@@ -874,8 +912,7 @@ export function MonthlyReportsPage({
         nurseLogsByDate.get(lb.date)?.push(lb);
       }
       for (const lb of allApprovedMonthLogs) {
-        if (!isSpoPointDone(lb, '3.6')) continue;
-        if (getVascularPerformerId(lb, staffByNameMap) !== nurse.uid) continue;
+        if (!isVascularCreditedForNurse(lb, nurse.uid, staffByNameMap)) continue;
         nurseVascByDate.get(lb.date)?.push(lb);
       }
 
@@ -2121,8 +2158,13 @@ export function MonthlyReportsPage({
                 const vascPerformerId = getVascularPerformerId(entry, staffByNameMap);
                 const vascPerformerName =
                   entry.wizardDetails?.section3?.vascularNurseName || entry.nurseName;
+                const citoAssistant = getCitoAssistantInfo(entry);
+                const isCitoCompanionView =
+                  Boolean(citoAssistant) && entry.nurseId !== effectiveNurseId;
                 const accessedByOther =
-                  isSpoPointDone(entry, '3.6') && vascPerformerId !== entry.nurseId;
+                  isSpoPointDone(entry, '3.6') &&
+                  vascPerformerId !== entry.nurseId &&
+                  vascPerformerId !== citoAssistant?.uid;
                 return (
                   <div key={entry.id} className="p-3.5 space-y-2 text-xs">
                     <div className="flex items-start justify-between gap-2">
@@ -2149,6 +2191,13 @@ export function MonthlyReportsPage({
                       <div className="text-slate-500">
                         Verifikator: {entry.verifiedByName || 'PJ Shift / Kepala Ruang'}
                       </div>
+                      {citoAssistant && (
+                        <div className="font-semibold text-rose-700">
+                          {isCitoCompanionView
+                            ? `Tim CITO (Perawat Pendamping · Primer: ${entry.nurseName})`
+                            : `Tim CITO · Pendamping: ${citoAssistant.name}`}
+                        </div>
+                      )}
                       {accessedByOther && (
                         <div className="font-medium text-amber-700">
                           Akses vaskular (3.6): {vascPerformerName}
@@ -2190,8 +2239,13 @@ export function MonthlyReportsPage({
                     const vascPerformerId = getVascularPerformerId(entry, staffByNameMap);
                     const vascPerformerName =
                       entry.wizardDetails?.section3?.vascularNurseName || entry.nurseName;
+                    const citoAssistant = getCitoAssistantInfo(entry);
+                    const isCitoCompanionView =
+                      Boolean(citoAssistant) && entry.nurseId !== effectiveNurseId;
                     const accessedByOther =
-                      isSpoPointDone(entry, '3.6') && vascPerformerId !== entry.nurseId;
+                      isSpoPointDone(entry, '3.6') &&
+                      vascPerformerId !== entry.nurseId &&
+                      vascPerformerId !== citoAssistant?.uid;
                     return (
                       <tr key={entry.id} className="hover:bg-slate-50">
                         <td className="px-4 py-2.5 font-mono tabular-nums text-slate-800 whitespace-nowrap">
@@ -2205,6 +2259,13 @@ export function MonthlyReportsPage({
                           <div className="font-mono text-[11px] text-slate-500">
                             {entry.patientRm}
                           </div>
+                          {citoAssistant && (
+                            <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                              {isCitoCompanionView
+                                ? `Tim CITO (Pendamping · Primer: ${entry.nurseName})`
+                                : `Tim CITO · Pendamping: ${citoAssistant.name}`}
+                            </div>
+                          )}
                           {accessedByOther && (
                             <div className="mt-0.5 text-[11px] font-medium text-amber-700">
                               Akses vaskular (3.6) dilakukan oleh: {vascPerformerName}

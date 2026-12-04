@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Eye, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLiveClock } from '../hooks/useLiveClock';
-import { formatDateId, formatFullDayDateId } from '../lib/formatters';
+import {
+  formatDateId,
+  formatFullDayDateId,
+  getCitoAssistantInfo,
+  isNurseCreditedOnLogbook,
+} from '../lib/formatters';
 import { ShiftBadge, VerificationBadge } from '../components/ui/StatusBadge';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
 import type {
@@ -77,7 +82,7 @@ export function HistoryPage({
 
   const ownManagedLogbooks = useMemo(() => {
     if (!uid) return [];
-    return logbooks.filter((item) => item.nurseId === uid);
+    return logbooks.filter((item) => isNurseCreditedOnLogbook(item, uid));
   }, [logbooks, uid]);
 
   const detailEntry = useMemo(
@@ -94,9 +99,11 @@ export function HistoryPage({
       if (statusFilter !== 'ALL' && item.verificationStatus !== statusFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
+        const assistant = getCitoAssistantInfo(item);
         const hit =
           item.patientName.toLowerCase().includes(q) ||
           item.nurseName.toLowerCase().includes(q) ||
+          Boolean(assistant && assistant.name.toLowerCase().includes(q)) ||
           item.machineNumber.toLowerCase().includes(q) ||
           item.actionCategory.toLowerCase().includes(q);
         if (!hit) return false;
@@ -258,7 +265,20 @@ export function HistoryPage({
                           </span>
                           <span className="font-mono font-semibold">{item.machineNumber}</span>
                         </div>
-                        <div>{item.actionCategory} · Perawat: {item.nurseName}</div>
+                        <div>
+                          {item.actionCategory} · Perawat: {item.nurseName}
+                          {(() => {
+                            const asst = getCitoAssistantInfo(item);
+                            if (!asst) return null;
+                            return (
+                              <span className="ml-1 font-semibold text-rose-700">
+                                {item.nurseId === uid
+                                  ? `(+ ${asst.name} · Tim CITO)`
+                                  : '(Anda: Pendamping Tim CITO)'}
+                              </span>
+                            );
+                          })()}
+                        </div>
                         {item.verifiedByName && (
                           <div className="text-slate-500">Verifikator: {item.verifiedByName}</div>
                         )}
@@ -316,7 +336,20 @@ export function HistoryPage({
                               {item.machineNumber} · {item.startTime}–{item.endTime}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-slate-700">{item.nurseName}</td>
+                          <td className="px-4 py-3 text-slate-700">
+                            <div>{item.nurseName}</div>
+                            {(() => {
+                              const asst = getCitoAssistantInfo(item);
+                              if (!asst) return null;
+                              return (
+                                <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                                  {item.nurseId === uid
+                                    ? `+ ${asst.name} (Tim CITO)`
+                                    : 'Tim CITO (Anda: Pendamping)'}
+                                </div>
+                              );
+                            })()}
+                          </td>
                           <td className="px-4 py-3">
                             <VerificationBadge status={item.verificationStatus} />
                             {item.verifiedByName && (

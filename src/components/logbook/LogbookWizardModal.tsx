@@ -752,6 +752,36 @@ export function LogbookWizardModal({
       isPatientScheduledOnDay(resolvedInitialPatient.routineSchedule, startDayName)
     : initialUnlockedScheduled.length > 0;
 
+  const inferPatientCitoInpatient = (pat?: Patient): {
+    serviceStatus: 'Rawat Inap' | '';
+    inpatientWard: 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | '';
+    citoStatus: 'Ya' | '';
+  } => {
+    if (!pat) return { serviceStatus: '', inpatientWard: '', citoStatus: '' };
+    const text = `${pat.routineSchedule || ''} ${pat.notes || ''}`.trim();
+    if (!text) return { serviceStatus: '', inpatientWard: '', citoStatus: '' };
+    const wardMatch = /\b(camelia|dahlia|icu|igd)\b/i.exec(text);
+    const wardUpper = wardMatch
+      ? (wardMatch[1].toUpperCase() as 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD')
+      : '';
+    const isInpatient =
+      /\b(rawat\s*inap|ranap|bangsal)\b/i.test(text) ||
+      wardUpper === 'CAMELIA' ||
+      wardUpper === 'DAHLIA' ||
+      wardUpper === 'ICU' ||
+      wardUpper === 'IGD';
+    const isCito = /\b(cito|akut|emergen(?:cy|si)?|igd)\b/i.test(text);
+    return {
+      serviceStatus: isInpatient ? 'Rawat Inap' : '',
+      inpatientWard: wardUpper,
+      citoStatus: isCito ? 'Ya' : '',
+    };
+  };
+
+  const initialInferredCitoInpatient = !editingEntry
+    ? inferPatientCitoInpatient(resolvedInitialPatient)
+    : { serviceStatus: '' as const, inpatientWard: '' as const, citoStatus: '' as const };
+
   const [step, setStep] = useState(1);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const [saving, setSaving] = useState(false);
@@ -831,7 +861,10 @@ export function LogbookWizardModal({
       : ''
   );
   const [actionCategory, setActionCategory] = useState(
-    editingEntry?.actionCategory || activeCategories[0]?.name || 'HD Reguler'
+    editingEntry?.actionCategory ||
+      (initialInferredCitoInpatient.citoStatus === 'Ya'
+        ? activeCategories.find((c) => /cito/i.test(c.name))?.name || 'HD Cito / Akut'
+        : activeCategories[0]?.name || 'HD Reguler')
   );
   const [date, setDate] = useState(startDateValue);
   const [shift, setShift] = useState<ShiftType>(
@@ -919,14 +952,23 @@ export function LogbookWizardModal({
 
   // Section 3: PRE HD
   const [serviceStatus, setServiceStatus] = useState<'Rawat Jalan' | 'Rawat Inap' | ''>(
-    initialDetails?.section3.serviceStatus || ''
+    initialDetails?.section3.serviceStatus || initialInferredCitoInpatient.serviceStatus || ''
   );
-  const [inpatientWard, setInpatientWard] = useState<'CAMELIA' | 'DAHLIA' | 'ICU' | ''>(
-    initialDetails?.section3.inpatientWard || ''
+  const [inpatientWard, setInpatientWard] = useState<'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | ''>(
+    initialDetails?.section3.inpatientWard || initialInferredCitoInpatient.inpatientWard || ''
   );
   const [citoStatus, setCitoStatus] = useState<'Tidak' | 'Ya' | ''>(
     initialDetails?.section3.citoStatus ||
-      (initialDetails?.section3.serviceStatus === 'Rawat Inap' ? 'Tidak' : '')
+      (/cito/i.test(editingEntry?.actionCategory || '')
+        ? 'Ya'
+        : initialInferredCitoInpatient.citoStatus ||
+          (initialDetails?.section3.serviceStatus === 'Rawat Inap' ||
+          initialInferredCitoInpatient.serviceStatus === 'Rawat Inap'
+            ? 'Tidak'
+            : ''))
+  );
+  const [citoAssistantNurseId, setCitoAssistantNurseId] = useState(
+    initialDetails?.section3.citoAssistantNurseId || ''
   );
   const [patientCategory, setPatientCategory] = useState<
     'Reguler' | 'Isolasi Hepatitis B' | 'Isolasi Hepatitis C/HIV' | ''
@@ -1264,8 +1306,14 @@ export function LogbookWizardModal({
     setServiceStatus(d?.section3.serviceStatus || '');
     setInpatientWard(d?.section3.inpatientWard || '');
     setCitoStatus(
-      d?.section3.citoStatus || (d?.section3.serviceStatus === 'Rawat Inap' ? 'Tidak' : '')
+      d?.section3.citoStatus ||
+        (/cito/i.test(entry.actionCategory || '')
+          ? 'Ya'
+          : d?.section3.serviceStatus === 'Rawat Inap'
+          ? 'Tidak'
+          : '')
     );
+    setCitoAssistantNurseId(d?.section3.citoAssistantNurseId || '');
     setPatientCategory(d?.section3.patientCategory || '');
     setDryWeight(d?.section3.dryWeight !== undefined ? String(d.section3.dryWeight) : '');
     setPreWeight(String(entry.preWeight ?? ''));
@@ -1639,6 +1687,7 @@ export function LogbookWizardModal({
           setServiceStatus('');
           setInpatientWard('');
           setCitoStatus('');
+          setCitoAssistantNurseId('');
           setPatientCategory('');
         }
         break;
@@ -1777,7 +1826,7 @@ export function LogbookWizardModal({
   const isPoint31Complete = (
     nextServiceStatus: 'Rawat Jalan' | 'Rawat Inap' | '',
     nextPatientCategory: 'Reguler' | 'Isolasi Hepatitis B' | 'Isolasi Hepatitis C/HIV' | '',
-    nextWard: 'CAMELIA' | 'DAHLIA' | 'ICU' | '' = inpatientWard,
+    nextWard: 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | '' = inpatientWard,
     nextCito: 'Tidak' | 'Ya' | '' = citoStatus
   ) => {
     if (!nextServiceStatus || !nextPatientCategory) return false;
@@ -1815,7 +1864,7 @@ export function LogbookWizardModal({
   const updatePoint31Selection = (
     nextServiceStatus: 'Rawat Jalan' | 'Rawat Inap' | '',
     nextPatientCategory: 'Reguler' | 'Isolasi Hepatitis B' | 'Isolasi Hepatitis C/HIV' | '',
-    nextWardOverride?: 'CAMELIA' | 'DAHLIA' | 'ICU' | '',
+    nextWardOverride?: 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | '',
     nextCitoOverride?: 'Tidak' | 'Ya' | ''
   ) => {
     const resolvedWard =
@@ -1824,16 +1873,18 @@ export function LogbookWizardModal({
           ? nextWardOverride
           : inpatientWard
         : '';
-    const resolvedCito =
-      nextServiceStatus === 'Rawat Inap'
-        ? nextCitoOverride !== undefined
-          ? nextCitoOverride
-          : citoStatus || 'Tidak'
-        : '';
+    const resolvedCito: 'Tidak' | 'Ya' | '' = nextServiceStatus
+      ? nextCitoOverride !== undefined
+        ? nextCitoOverride
+        : citoStatus || 'Tidak'
+      : '';
 
     setServiceStatus(nextServiceStatus);
     setInpatientWard(resolvedWard);
     setCitoStatus(resolvedCito);
+    if (resolvedCito !== 'Ya') {
+      setCitoAssistantNurseId('');
+    }
     setPatientCategory(nextPatientCategory);
 
     const complete = isPoint31Complete(
@@ -1955,7 +2006,7 @@ export function LogbookWizardModal({
   const getPointRequirementError = (pointId: string): string | null => {
     if (pointId === '3.1' && !isPoint31Complete(serviceStatus, patientCategory)) {
       if (serviceStatus === 'Rawat Inap' && !inpatientWard) {
-        return 'Wajib memilih Nama Bangsal / Ruang Rawat Inap (CAMELIA, DAHLIA, atau ICU) terlebih dahulu pada Poin 3.1.';
+        return 'Wajib memilih Nama Bangsal / Ruang Rawat Inap (CAMELIA, DAHLIA, ICU, atau IGD) terlebih dahulu pada Poin 3.1.';
       }
       return 'Wajib memilih salah satu Status Pelayanan dan Kategori Pasien terlebih dahulu pada Poin 3.1.';
     }
@@ -2336,6 +2387,36 @@ export function LogbookWizardModal({
     return list;
   }, [staffDirectory, userProfile, initialDetails, editingEntry]);
 
+  const citoAssistantNurseOptions = useMemo(() => {
+    const primaryUid = editingEntry?.nurseId || userProfile?.uid || '';
+    const nurses = staffDirectory.filter(
+      (s) =>
+        s.isActive &&
+        s.uid !== primaryUid &&
+        (s.role === 'Perawat Pelaksana' || s.role === 'PJ Shift' || s.role === 'Kepala Ruang')
+    );
+    const list: { uid: string; label: string; fullName: string }[] = [];
+    const savedAssistantId = initialDetails?.section3.citoAssistantNurseId;
+    const savedAssistantName = initialDetails?.section3.citoAssistantNurseName;
+    if (savedAssistantId && savedAssistantId !== primaryUid && savedAssistantName) {
+      list.push({
+        uid: savedAssistantId,
+        fullName: savedAssistantName,
+        label: savedAssistantName,
+      });
+    }
+    for (const s of nurses) {
+      if (!list.some((n) => n.uid === s.uid)) {
+        list.push({
+          uid: s.uid,
+          fullName: s.fullName,
+          label: `${s.fullName} (${s.role})`,
+        });
+      }
+    }
+    return list;
+  }, [staffDirectory, userProfile, initialDetails, editingEntry]);
+
   const handleSelectPatient = (id: string) => {
     if (id && lockedPatientsForDate.has(id)) {
       const info = lockedPatientsForDate.get(id);
@@ -2353,6 +2434,22 @@ export function LogbookWizardModal({
       const detectedShift = extractShiftFromSchedule(p.routineSchedule);
       if (detectedShift && !editingEntry) {
         setShift(detectedShift);
+      }
+      if (!editingEntry && !serviceStatus) {
+        const inferred = inferPatientCitoInpatient(p);
+        if (inferred.serviceStatus) {
+          updatePoint31Selection(
+            inferred.serviceStatus,
+            patientCategory,
+            inferred.inpatientWard,
+            inferred.citoStatus || 'Tidak'
+          );
+        }
+        if (inferred.citoStatus === 'Ya') {
+          setActionCategory(
+            activeCategories.find((c) => /cito/i.test(c.name))?.name || 'HD Cito / Akut'
+          );
+        }
       }
     }
   };
@@ -2626,7 +2723,7 @@ export function LogbookWizardModal({
       if (!doctorId) return 'Pilih Dokter DPJP terlebih dahulu.';
       if (!resolvedDutyDoctorName) return 'Pilih atau ketik nama Dokter Jaga Ruang HD terlebih dahulu.';
       if (isPointVisible('3.1') && serviceStatus === 'Rawat Inap' && !inpatientWard) {
-        return 'Wajib memilih Nama Bangsal / Ruang Rawat Inap (CAMELIA, DAHLIA, atau ICU) pada Poin 3.1 (Bagian 3).';
+        return 'Wajib memilih Nama Bangsal / Ruang Rawat Inap (CAMELIA, DAHLIA, ICU, atau IGD) pada Poin 3.1 (Bagian 3).';
       }
       if (isPointVisible('3.2') && !preWeight.trim()) {
         return 'Lengkapi Berat Badan Datang (Pre-HD) pada Poin 3.2 (Bagian 3).';
@@ -2842,6 +2939,10 @@ export function LogbookWizardModal({
     const selectedVerifier =
       staffDirectory.find((s) => s.uid === resolvedVerifierId) || selectedVerifierObj || undefined;
     const selectedVascularNurse = vascularNurseOptions.find((n) => n.uid === vascularNurseId);
+    const selectedCitoAssistant = citoAssistantNurseOptions.find(
+      (n) => n.uid === citoAssistantNurseId
+    );
+    const isCitoSelected = Boolean(serviceStatus && citoStatus === 'Ya');
     const resolvedPreBp =
       systolicBp.trim() && diastolicBp.trim()
         ? `${systolicBp.trim()}/${diastolicBp.trim()}`
@@ -2889,7 +2990,7 @@ export function LogbookWizardModal({
       section3: {
         serviceStatus,
         inpatientWard: serviceStatus === 'Rawat Inap' ? inpatientWard : '',
-        citoStatus: serviceStatus === 'Rawat Inap' ? citoStatus || 'Tidak' : '',
+        citoStatus: serviceStatus ? citoStatus || 'Tidak' : '',
         patientCategory,
         dryWeight: Math.min(300, Math.max(0, Number(dryWeight) || 0)),
         idwg,
@@ -2911,6 +3012,12 @@ export function LogbookWizardModal({
             (editingEntry ? editingEntry.nurseName : userProfile.fullName),
           120
         ),
+        citoAssistantNurseId: isCitoSelected
+          ? selectedCitoAssistant?.uid || citoAssistantNurseId || ''
+          : '',
+        citoAssistantNurseName: isCitoSelected
+          ? clampString(selectedCitoAssistant?.fullName || '', 120)
+          : '',
         accessDetailNote: clampString(resolvedAccessNote, 160),
         ciminoNote: clampString(ciminoNote, 160),
         cdlNote: clampString(cdlNote, 160),
@@ -2992,10 +3099,18 @@ export function LogbookWizardModal({
         : {}),
     };
 
+    const citoCategoryLabel =
+      activeCategories.find((c) => /cito/i.test(c.name))?.name || 'HD Cito / Akut';
+    const regularCategoryLabel =
+      activeCategories.find((c) => /reguler/i.test(c.name))?.name || 'HD Reguler';
     const derivedCategory =
       patientCategory && patientCategory !== 'Reguler'
         ? patientCategory
-        : actionCategory || 'HD Reguler';
+        : isCitoSelected
+        ? citoCategoryLabel
+        : /cito/i.test(actionCategory)
+        ? regularCategoryLabel
+        : actionCategory || regularCategoryLabel;
 
     const resolvedHandover = submissionNote.trim() || handoverSummary;
     const safeStartTime = clampString(startTime.trim() || '07:30', 10) || '07:30';
@@ -4043,81 +4158,119 @@ export function LogbookWizardModal({
                   })}
                 </div>
 
-                {serviceStatus === 'Rawat Inap' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 border-t border-slate-100 pt-2.5">
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        Bangsal Rawat Inap
-                      </label>
-                      <select
-                        value={inpatientWard}
-                        disabled={readOnly}
-                        onChange={(e) =>
-                          updatePoint31Selection(
-                            'Rawat Inap',
-                            patientCategory,
-                            e.target.value as 'CAMELIA' | 'DAHLIA' | 'ICU' | '',
-                            citoStatus || 'Tidak'
-                          )
-                        }
-                        className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold focus:outline-none ${
-                          inpatientWard
-                            ? 'border-slate-300 bg-white text-slate-900 focus:border-[#0B5A8E]'
-                            : 'border-amber-400 bg-amber-50/40 text-slate-800 focus:border-amber-500'
-                        }`}
-                      >
-                        <option value="">-- Pilih Bangsal --</option>
-                        <option value="CAMELIA">CAMELIA</option>
-                        <option value="DAHLIA">DAHLIA</option>
-                        <option value="ICU">ICU</option>
-                      </select>
-                    </div>
+                {serviceStatus !== '' && (
+                  <div className="space-y-2.5 border-t border-slate-100 pt-2.5">
+                    <div
+                      className={`grid grid-cols-1 gap-2.5 ${
+                        serviceStatus === 'Rawat Inap' ? 'sm:grid-cols-2' : ''
+                      }`}
+                    >
+                      {serviceStatus === 'Rawat Inap' && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                            Bangsal Rawat Inap
+                          </label>
+                          <select
+                            value={inpatientWard}
+                            disabled={readOnly}
+                            onChange={(e) =>
+                              updatePoint31Selection(
+                                'Rawat Inap',
+                                patientCategory,
+                                e.target.value as 'CAMELIA' | 'DAHLIA' | 'ICU' | 'IGD' | '',
+                                citoStatus || 'Tidak'
+                              )
+                            }
+                            className={`w-full rounded-lg border px-3 py-2 text-xs font-semibold focus:outline-none ${
+                              inpatientWard
+                                ? 'border-slate-300 bg-white text-slate-900 focus:border-[#0B5A8E]'
+                                : 'border-amber-400 bg-amber-50/40 text-slate-800 focus:border-amber-500'
+                            }`}
+                          >
+                            <option value="">-- Pilih Bangsal --</option>
+                            <option value="CAMELIA">CAMELIA</option>
+                            <option value="DAHLIA">DAHLIA</option>
+                            <option value="ICU">ICU</option>
+                            <option value="IGD">IGD</option>
+                          </select>
+                        </div>
+                      )}
 
-                    <div>
-                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                        Urgensi Pasien
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          disabled={readOnly}
-                          onClick={() =>
-                            updatePoint31Selection(
-                              'Rawat Inap',
-                              patientCategory,
-                              inpatientWard,
-                              'Tidak'
-                            )
-                          }
-                          className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
-                            (citoStatus || 'Tidak') === 'Tidak'
-                              ? 'border-slate-900 bg-slate-900 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          Elektif
-                        </button>
-                        <button
-                          type="button"
-                          disabled={readOnly}
-                          onClick={() =>
-                            updatePoint31Selection(
-                              'Rawat Inap',
-                              patientCategory,
-                              inpatientWard,
-                              'Ya'
-                            )
-                          }
-                          className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
-                            citoStatus === 'Ya'
-                              ? 'border-rose-600 bg-rose-600 text-white'
-                              : 'border-rose-300 bg-white text-rose-600 hover:bg-rose-50'
-                          }`}
-                        >
-                          CITO
-                        </button>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                          Urgensi Pasien
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              updatePoint31Selection(
+                                serviceStatus,
+                                patientCategory,
+                                serviceStatus === 'Rawat Inap' ? inpatientWard : '',
+                                'Tidak'
+                              )
+                            }
+                            className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                              (citoStatus || 'Tidak') === 'Tidak'
+                                ? 'border-slate-900 bg-slate-900 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Elektif
+                          </button>
+                          <button
+                            type="button"
+                            disabled={readOnly}
+                            onClick={() =>
+                              updatePoint31Selection(
+                                serviceStatus,
+                                patientCategory,
+                                serviceStatus === 'Rawat Inap' ? inpatientWard : '',
+                                'Ya'
+                              )
+                            }
+                            className={`rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
+                              citoStatus === 'Ya'
+                                ? 'border-rose-600 bg-rose-600 text-white'
+                                : 'border-rose-300 bg-white text-rose-600 hover:bg-rose-50'
+                            }`}
+                          >
+                            CITO
+                          </button>
+                        </div>
                       </div>
                     </div>
+
+                    {citoStatus === 'Ya' && (
+                      <div className="rounded-lg border border-rose-200 bg-rose-50/60 p-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-bold text-rose-900">
+                              Perawat Pendamping — Tim HD CITO (Opsional)
+                            </p>
+                            <p className="text-[10.5px] leading-snug text-rose-800/85 mt-0.5">
+                              Jika pasien CITO ditangani oleh 2 perawat, pilih perawat kedua agar otomatis mendapat kredit poin SPO penuh di Laporan Bulanan tanpa menggandakan jumlah pasien unit.
+                            </p>
+                          </div>
+                        </div>
+                        <select
+                          value={citoAssistantNurseId}
+                          disabled={readOnly}
+                          aria-label="Perawat Pendamping Tim HD CITO"
+                          onChange={(e) => setCitoAssistantNurseId(e.target.value)}
+                          className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-rose-600 focus:outline-none"
+                        >
+                          <option value="">-- Tidak ada (1 Perawat Saja) --</option>
+                          {citoAssistantNurseOptions.map((n) => (
+                            <option key={n.uid} value={n.uid}>
+                              {n.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -4182,7 +4335,7 @@ export function LogbookWizardModal({
             {!isPoint31Complete(serviceStatus, patientCategory) && (
               <p className="text-[11px] font-medium text-amber-600">
                 {serviceStatus === 'Rawat Inap' && !inpatientWard
-                  ? 'Pilih Nama Bangsal Rawat Inap (CAMELIA, DAHLIA, atau ICU) dan Kategori Pasien agar Poin 3.1 otomatis bernilai DIKERJAKAN.'
+                  ? 'Pilih Nama Bangsal Rawat Inap (CAMELIA, DAHLIA, ICU, atau IGD) dan Kategori Pasien agar Poin 3.1 otomatis bernilai DIKERJAKAN.'
                   : 'Pilih Status Pelayanan dan Kategori Pasien agar Poin 3.1 otomatis bernilai DIKERJAKAN.'}
               </p>
             )}
@@ -5112,28 +5265,46 @@ export function LogbookWizardModal({
     return (
       <div
         key={pointId}
-        className={`rounded-xl border bg-white overflow-hidden transition-colors ${
-          isDone ? 'border-emerald-200' : 'border-slate-200'
+        className={`rounded-xl border overflow-hidden transition-colors ${
+          isDone
+            ? 'border-emerald-400 bg-emerald-50/80 shadow-xs'
+            : 'border-amber-300 bg-amber-50/85'
         }`}
       >
-        <div className={children ? 'p-4' : 'px-4 py-3.5 sm:px-5'}>
+        <div
+          className={`${children ? 'p-4' : 'px-4 py-3.5 sm:px-5'} ${
+            isDone ? 'bg-emerald-50/80' : 'bg-amber-50/85'
+          }`}
+        >
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                 <span
                   className={`font-mono font-bold ${
-                    isDone ? 'text-emerald-700' : 'text-[#0e4e78]'
+                    isDone ? 'text-emerald-800' : 'text-amber-900'
                   }`}
                 >
                   Poin {meta.id}
                 </span>
-                <span className="text-slate-300" aria-hidden="true">
+                <span
+                  className={isDone ? 'text-emerald-300' : 'text-amber-300'}
+                  aria-hidden="true"
+                >
                   ·
                 </span>
-                <span className="font-medium text-slate-600">{meta.category}</span>
+                <span
+                  className={`font-medium ${
+                    isDone ? 'text-emerald-900/80' : 'text-amber-900/80'
+                  }`}
+                >
+                  {meta.category}
+                </span>
                 {hasExtraInfo && (
                   <>
-                    <span className="text-slate-300" aria-hidden="true">
+                    <span
+                      className={isDone ? 'text-emerald-300' : 'text-amber-300'}
+                      aria-hidden="true"
+                    >
                       ·
                     </span>
                     <button
@@ -5145,7 +5316,9 @@ export function LogbookWizardModal({
                         }))
                       }
                       aria-expanded={isInfoOpen}
-                      className="inline-flex items-center gap-1 font-medium text-[#0B5A8E] hover:underline"
+                      className={`inline-flex items-center gap-1 font-medium hover:underline ${
+                        isDone ? 'text-emerald-800' : 'text-[#0B5A8E]'
+                      }`}
                     >
                       <Info className="h-3 w-3 shrink-0" />
                       <span>{isInfoOpen ? 'Tutup standar' : 'Detail standar'}</span>
@@ -5159,11 +5332,15 @@ export function LogbookWizardModal({
               </h5>
 
               {isInfoOpen && hasExtraInfo && (
-                <div className="pt-1 space-y-0.5 text-[11px] leading-relaxed text-slate-600 border-t border-slate-100 mt-1.5">
+                <div
+                  className={`pt-1.5 space-y-0.5 text-[11px] leading-relaxed text-slate-700 border-t mt-1.5 ${
+                    isDone ? 'border-emerald-200/80' : 'border-amber-200/80'
+                  }`}
+                >
                   {meta.description && <p>{meta.description}</p>}
                   {meta.standard && (
-                    <p className="text-slate-500">
-                      <span className="font-semibold text-slate-700">Standar:</span> {meta.standard}
+                    <p className="text-slate-600">
+                      <span className="font-semibold text-slate-800">Standar:</span> {meta.standard}
                     </p>
                   )}
                 </div>
@@ -5171,7 +5348,13 @@ export function LogbookWizardModal({
             </div>
 
             {children ? (
-              <div className="shrink-0 flex items-center gap-1 rounded-lg bg-slate-100 p-1 w-fit">
+              <div
+                className={`shrink-0 flex items-center gap-1 rounded-lg border p-1 w-fit ${
+                  isDone
+                    ? 'border-emerald-200 bg-emerald-100/80'
+                    : 'border-amber-200 bg-amber-100/80'
+                }`}
+              >
                 <button
                   type="button"
                   disabled={readOnly}
@@ -5179,12 +5362,12 @@ export function LogbookWizardModal({
                   aria-pressed={!isDone}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     !isDone
-                      ? 'bg-white text-amber-800 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-amber-700 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   } ${readOnly ? 'cursor-default' : ''}`}
                 >
                   <Square
-                    className={`h-3 w-3 ${!isDone ? 'text-amber-600' : 'text-slate-400'}`}
+                    className={`h-3 w-3 ${!isDone ? 'text-white' : 'text-slate-400'}`}
                   />
                   Belum
                 </button>
@@ -5195,8 +5378,8 @@ export function LogbookWizardModal({
                   aria-pressed={isDone}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     isDone
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:text-emerald-700'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-emerald-800'
                   } ${readOnly ? 'cursor-default' : ''}`}
                 >
                   <CheckSquare
@@ -5216,14 +5399,14 @@ export function LogbookWizardModal({
                   aria-pressed={isDone}
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     isDone
-                      ? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
-                      : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-emerald-800 bg-emerald-700 text-white hover:bg-emerald-800 shadow-xs'
+                      : 'border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200/80'
                   } ${readOnly ? 'cursor-default' : ''}`}
                 >
                   {isDone ? (
                     <CheckSquare className="h-3.5 w-3.5 text-white" />
                   ) : (
-                    <Square className="h-3.5 w-3.5 text-slate-400" />
+                    <Square className="h-3.5 w-3.5 text-amber-700" />
                   )}
                   <span>{isDone ? 'DIKERJAKAN' : 'TIDAK DIKERJAKAN'}</span>
                 </button>
@@ -5232,7 +5415,11 @@ export function LogbookWizardModal({
           </div>
 
           {(inlineFooter || customBlocks) && (
-            <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
+            <div
+              className={`mt-3 space-y-3 border-t pt-3 ${
+                isDone ? 'border-emerald-200/80' : 'border-amber-200/80'
+              }`}
+            >
               {inlineFooter}
               {customBlocks}
             </div>
@@ -5240,7 +5427,11 @@ export function LogbookWizardModal({
         </div>
 
         {children && (
-          <div className="border-t border-slate-100 p-4 text-xs space-y-3 bg-white">
+          <div
+            className={`border-t p-4 text-xs space-y-3 bg-white ${
+              isDone ? 'border-emerald-200' : 'border-amber-200'
+            }`}
+          >
             {children}
           </div>
         )}
@@ -5408,6 +5599,13 @@ export function LogbookWizardModal({
             {selectedPatient && (
               <span className="hidden sm:inline font-mono text-slate-500 shrink-0">
                 ({selectedPatient.mrn})
+              </span>
+            )}
+            {citoStatus === 'Ya' && (
+              <span className="inline-flex items-center rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 shrink-0">
+                {serviceStatus === 'Rawat Inap'
+                  ? `HD CITO · Rawat Inap${inpatientWard ? ` (${inpatientWard})` : ''}`
+                  : 'HD CITO'}
               </span>
             )}
           </div>
@@ -6181,6 +6379,17 @@ export function LogbookWizardModal({
                         : userProfile?.nip || '-'}{' '}
                       {!readOnly && !isVerifierEdit && `· ${userProfile?.role || 'Perawat Pelaksana'}`}
                     </p>
+                    {citoStatus === 'Ya' &&
+                      (citoAssistantNurseOptions.find((n) => n.uid === citoAssistantNurseId)
+                        ?.fullName ||
+                        initialDetails?.section3.citoAssistantNurseName) && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10.5px] font-semibold text-rose-800">
+                          Tim CITO · Pendamping:{' '}
+                          {citoAssistantNurseOptions.find((n) => n.uid === citoAssistantNurseId)
+                            ?.fullName || initialDetails?.section3.citoAssistantNurseName}{' '}
+                          (Kredit SPO Penuh)
+                        </p>
+                      )}
                   </div>
 
                   <div>

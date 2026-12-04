@@ -7,6 +7,7 @@ import {
   clampString,
   formatDateId,
   formatFullDayDateId,
+  getCitoAssistantInfo,
   getLogbookVerificationAccess,
   isLogbookAssignedToVerifier,
   VERIFICATION_WINDOW_WIB,
@@ -164,8 +165,10 @@ export function VerificationPage({
       if (shiftFilter !== 'ALL' && item.shift !== shiftFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
+        const assistant = getCitoAssistantInfo(item);
         const hit =
           item.nurseName.toLowerCase().includes(q) ||
+          Boolean(assistant && assistant.name.toLowerCase().includes(q)) ||
           item.patientName.toLowerCase().includes(q) ||
           item.machineNumber.toLowerCase().includes(q);
         if (!hit) return false;
@@ -678,6 +681,15 @@ export function VerificationPage({
                           <p className="font-mono text-[11px] text-slate-500 mt-0.5">
                             {formatDateId(item.date)} · {item.nurseName}
                           </p>
+                          {(() => {
+                            const asst = getCitoAssistantInfo(item);
+                            if (!asst) return null;
+                            return (
+                              <p className="text-[11px] font-semibold text-rose-700 mt-0.5">
+                                Tim CITO: + {asst.name}
+                              </p>
+                            );
+                          })()}
                         </div>
                       </div>
 
@@ -857,6 +869,15 @@ export function VerificationPage({
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-semibold text-slate-900">{item.nurseName}</div>
+                          {(() => {
+                            const asst = getCitoAssistantInfo(item);
+                            if (!asst) return null;
+                            return (
+                              <div className="text-[11px] font-semibold text-rose-700 mt-0.5">
+                                + {asst.name} (Tim CITO)
+                              </div>
+                            );
+                          })()}
                           <div className="font-mono text-[11px] text-slate-500">{item.nurseNip}</div>
                         </td>
                         <td className="px-4 py-3">

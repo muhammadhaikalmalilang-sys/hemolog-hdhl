@@ -1,4 +1,4 @@
-import type { ShiftType, VerificationStatus } from '../types';
+import type { LogbookEntry, ShiftType, VerificationStatus } from '../types';
 
 export interface WibDateTimeSnapshot {
   dateStr: string;
@@ -166,6 +166,24 @@ export function getDayNameId(dateStr?: string): string {
   const today = getTodayDateStr();
   const [y, m, d] = today.split('-').map(Number);
   return DAY_NAMES_ID[new Date(y, m - 1, d).getDay()] || 'Senin';
+}
+
+export function shiftIsoDate(
+  dateStr: string,
+  deltaDays: number,
+  fallbackDate?: string
+): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+    ? dateStr
+    : fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)
+    ? fallbackDate
+    : getTodayDateStr();
+  const [y, m, d] = base.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = String(utc.getUTCFullYear());
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
 }
 
 export function isPatientScheduledOnDay(
@@ -557,3 +575,42 @@ export function isLogbookAssignedToVerifier(
 
   return true;
 }
+
+export function isLogbookCitoCase(
+  entry: Pick<LogbookEntry, 'actionCategory' | 'wizardDetails'>
+): boolean {
+  if (entry.wizardDetails?.section3?.citoStatus === 'Ya') return true;
+  if (/cito/i.test(entry.actionCategory || '')) return true;
+  return false;
+}
+
+export function getCitoAssistantInfo(
+  entry: Pick<LogbookEntry, 'nurseId' | 'actionCategory' | 'wizardDetails'>
+): { uid: string; name: string } | null {
+  const sec3 = entry.wizardDetails?.section3;
+  const uid = (sec3?.citoAssistantNurseId || '').trim();
+  if (!uid || uid === entry.nurseId) return null;
+  if (sec3?.citoStatus === 'Tidak') return null;
+  if (sec3?.citoStatus !== 'Ya' && !/cito/i.test(entry.actionCategory || '')) return null;
+  const name = (sec3?.citoAssistantNurseName || '').trim() || 'Perawat Pendamping';
+  return { uid, name };
+}
+
+export function isNurseCreditedOnLogbook(
+  entry: Pick<LogbookEntry, 'nurseId' | 'actionCategory' | 'wizardDetails'>,
+  nurseUid: string
+): boolean {
+  if (!nurseUid) return false;
+  if (entry.nurseId === nurseUid) return true;
+  const assistant = getCitoAssistantInfo(entry);
+  return assistant?.uid === nurseUid;
+}
+
+export function formatLogbookNurseTeamLabel(
+  entry: Pick<LogbookEntry, 'nurseId' | 'nurseName' | 'actionCategory' | 'wizardDetails'>
+): string {
+  const assistant = getCitoAssistantInfo(entry);
+  if (!assistant) return entry.nurseName || '-';
+  return `${entry.nurseName || '-'} + ${assistant.name} (Tim CITO)`;
+}
+

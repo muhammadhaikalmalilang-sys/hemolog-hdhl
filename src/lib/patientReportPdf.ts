@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { LogbookEntry, ReportEntry } from '../types';
-import { formatDateId } from './formatters';
+import { formatDateId, formatLogbookNurseTeamLabel } from './formatters';
 
 const A3_LANDSCAPE_W_MM = 420;
 const A3_LANDSCAPE_H_MM = 297;
@@ -245,7 +245,10 @@ function computeAllColumnWidths(
         }
       } else if (col === 17) maxW = Math.max(maxW, measureW(s.postBp || '-', bodyPt));
       else if (col === 20) {
-        maxW = Math.max(maxW, Math.min(44 * scale, measureW(s.nurseName, bodyPt, true)));
+        maxW = Math.max(
+          maxW,
+          Math.min(44 * scale, measureW(formatLogbookNurseTeamLabel(s), bodyPt, true))
+        );
         maxW = Math.max(maxW, measureW(`Shift ${s.shift}`, subPt));
       }
     }
@@ -458,7 +461,7 @@ function buildLayoutPlan(
       colLines[19] = ['Tidak'];
     }
 
-    colLines[20] = wrapCell(20, s.nurseName, bodyPt, true);
+    colLines[20] = wrapCell(20, formatLogbookNurseTeamLabel(s), bodyPt, true);
     colSubLines[20] = wrapCell(20, `Shift ${s.shift}`, subPt, false);
 
     let maxContentH = bodyLH;
@@ -1775,7 +1778,7 @@ export function exportPatientServicesMobilePdf({
     doc.setFontSize(8);
     doc.setTextColor(51, 65, 85);
     doc.text(
-      pdfSafe(`Perawat Pelaksana: ${s.nurseName} (Shift ${s.shift})`),
+      pdfSafe(`Perawat Pelaksana: ${formatLogbookNurseTeamLabel(s)} (Shift ${s.shift})`),
       MOBILE_MARGIN_MM + 3,
       footY
     );
