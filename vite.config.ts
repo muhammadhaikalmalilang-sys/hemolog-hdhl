@@ -200,6 +200,21 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        '@supabase/supabase-js',
+        'exceljs',
+        'html-to-image',
+        'jspdf',
+      ],
     },
     build: {
       rollupOptions: {
@@ -207,7 +222,13 @@ export default defineConfig(() => {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
             if (id.includes('@supabase')) return 'vendor-supabase';
-            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            if (
+              id.includes('react-dom') ||
+              id.includes('/react/') ||
+              id.includes('/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
             if (id.includes('lucide-react') || id.includes('motion')) return 'vendor-ui';
             return undefined;
           },

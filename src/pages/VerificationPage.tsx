@@ -1,5 +1,15 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Search, Eye, Pencil, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Eye,
+  Pencil,
+  Search,
+  X,
+} from 'lucide-react';
 import { handleDbError, OperationType } from '../lib/supabase';
 import { toLogbookRow, updateRowByColumn, updateRowsByColumnValues } from '../lib/db';
 import { evaluateLogbookClinicalAlerts, type ClinicalAlert } from '../lib/clinicalAlerts';
@@ -10,6 +20,7 @@ import {
   getCitoAssistantInfo,
   getLogbookVerificationAccess,
   isLogbookAssignedToVerifier,
+  shiftIsoDate,
   VERIFICATION_WINDOW_WIB,
 } from '../lib/formatters';
 import { useAuth } from '../context/AuthContext';
@@ -422,8 +433,8 @@ export function VerificationPage({
 
       {/* Filters + Priority Filter */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-12">
+          <div className="relative xl:col-span-3">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -433,19 +444,37 @@ export function VerificationPage({
               className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-xs focus:border-teal-600 focus:outline-none"
             />
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 xl:col-span-4">
+            <button
+              type="button"
+              onClick={() => setDateFilter((prev) => shiftIsoDate(prev, -1, todayDate))}
+              className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
+              aria-label="Tanggal sebelumnya"
+              title="Hari sebelumnya"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
             <input
               type="date"
               aria-label="Filter Tanggal Verifikasi"
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
             />
+            <button
+              type="button"
+              onClick={() => setDateFilter((prev) => shiftIsoDate(prev, 1, todayDate))}
+              className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
+              aria-label="Tanggal berikutnya"
+              title="Hari berikutnya"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
             {dateFilter ? (
               <button
                 type="button"
                 onClick={() => setDateFilter('')}
-                className="rounded-lg border border-slate-300 px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 shrink-0"
+                className="h-[34px] rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 shrink-0 whitespace-nowrap"
                 title="Tampilkan semua tanggal"
               >
                 Semua
@@ -454,7 +483,7 @@ export function VerificationPage({
               <button
                 type="button"
                 onClick={() => setDateFilter(todayDate)}
-                className="rounded-lg border border-slate-300 px-2.5 py-2 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 shrink-0"
+                className="h-[34px] rounded-lg border border-slate-300 px-2.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 shrink-0 whitespace-nowrap"
                 title="Kembali ke hari aktif"
               >
                 Hari Ini
@@ -464,7 +493,7 @@ export function VerificationPage({
           <select
             value={shiftFilter}
             onChange={(e) => setShiftFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
+            className="xl:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
           >
             <option value="ALL">Semua Shift</option>
             <option value="Pagi">Shift Pagi</option>
@@ -476,7 +505,7 @@ export function VerificationPage({
             onChange={(e) =>
               setStatusFilter(e.target.value as 'Pending' | 'Revision' | 'Approved' | 'ALL')
             }
-            className="rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
+            className="xl:col-span-3 rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-700 focus:border-teal-600 focus:outline-none"
           >
             <option value="Pending">Menunggu Verifikasi</option>
             <option value="Revision">Dalam Revisi</option>

@@ -186,6 +186,23 @@ export function shiftIsoDate(
   return `${yy}-${mm}-${dd}`;
 }
 
+export function shiftMonthKey(
+  monthKey: string,
+  deltaMonths: number,
+  fallbackMonth?: string
+): string {
+  const base = /^\d{4}-\d{2}$/.test(monthKey)
+    ? monthKey
+    : fallbackMonth && /^\d{4}-\d{2}$/.test(fallbackMonth)
+    ? fallbackMonth
+    : getTodayDateStr().slice(0, 7);
+  const [y, m] = base.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+  const yy = String(utc.getUTCFullYear());
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  return `${yy}-${mm}`;
+}
+
 export function isPatientScheduledOnDay(
   routineSchedule: string | undefined,
   dayName: string,

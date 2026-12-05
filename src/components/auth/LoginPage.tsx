@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Eye, EyeOff, Lock, User, ArrowLeft, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { PWAInstallButton } from '../ui/PWAInstallButton';
 
 const REMEMBER_STORAGE_KEY = 'hemolog_remembered_account';
 
@@ -196,40 +195,34 @@ export function LoginPage() {
       <main className="relative z-10 w-full max-w-[440px] rounded-2xl bg-white/95 backdrop-blur-md px-7 py-8 sm:px-9 sm:py-9 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.4)]">
         {/* RSHL Logo Header */}
         <div className="text-center">
-          <div className="mx-auto flex h-24 w-72 items-center justify-center overflow-hidden">
+          <div className="mx-auto flex h-28 sm:h-36 w-full max-w-[350px] items-center justify-center overflow-hidden">
             {!logoFailed ? (
               <img
                 src="/assets/aistudio/LOGO_WARNA_VID_LANDSCAPE_f7d527db.png"
                 alt="Logo RSHL Rumah Sakit Happy Land"
                 referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
-                className="h-full w-full object-contain scale-[2.2] mix-blend-multiply"
+                className="h-full w-full object-contain scale-[2.35] translate-y-1.5 mix-blend-multiply"
               />
             ) : (
               <div className="flex flex-col items-center">
-                <span className="font-display text-3xl font-extrabold tracking-tight text-[#0B5A8E]">
+                <span className="font-display text-4xl font-extrabold tracking-tight text-[#0B5A8E]">
                   RSHL
                 </span>
-                <span className="text-xs font-semibold text-[#0B5A8E]">
+                <span className="text-sm font-semibold text-[#0B5A8E]">
                   Rumah Sakit Happy Land
                 </span>
               </div>
             )}
           </div>
 
-          <h1 className="mt-1 font-display text-[20px] sm:text-[22px] font-bold tracking-tight text-[#0B5A8E] uppercase text-balance">
+          <h1 className="-mt-1 font-display text-[20px] sm:text-[22px] font-bold tracking-tight text-[#0B5A8E] uppercase text-balance">
             {mode === 'login'
               ? 'SISTEM LOGBOOK DIALISIS'
               : mode === 'register'
               ? 'PENDAFTARAN AKUN STAF'
               : 'ATUR ULANG KATA SANDI'}
           </h1>
-          <p className="mt-1.5 text-[13px] font-medium text-slate-600">
-            Unit Hemodialisa (Dialisis)
-          </p>
-          <p className="text-[13px] text-slate-500">
-            RS Happy Land Medical Centre Yogyakarta
-          </p>
         </div>
 
         {idleLogoutMessage && !blockedMessage && !errorMsg && (
@@ -338,7 +331,7 @@ export function LoginPage() {
             >
               {mode === 'register'
                 ? 'EMAIL STAF RUMAH SAKIT'
-                : 'NOMOR INDUK PEGAWAI (NIP) / ID AKUN'}
+                : 'E-MAIL'}
             </label>
             <div className="relative">
               <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -489,10 +482,6 @@ export function LoginPage() {
           </div>
         )}
 
-        <div className="mt-5 pt-4 border-t border-slate-200/80 flex items-center justify-between gap-2 text-[11px] text-slate-500">
-          <span>Akses cepat di komputer unit HD:</span>
-          <PWAInstallButton />
-        </div>
       </main>
     </div>
   );

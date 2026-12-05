@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Eye,
   FileDown,
@@ -8,7 +10,12 @@ import {
   Filter,
   Search,
 } from 'lucide-react';
-import { formatDateId, formatMonthLabel } from '../lib/formatters';
+import {
+  formatDateId,
+  formatMonthLabel,
+  shiftIsoDate,
+  shiftMonthKey,
+} from '../lib/formatters';
 import { exportTransfusionEpoExcel } from '../lib/excelExport';
 import { exportTransfusionEpoPdf } from '../lib/transfusionEpoPdf';
 import { useLiveClock } from '../hooks/useLiveClock';
@@ -845,10 +852,10 @@ export function TransfusionEpoPage({
         <div
           className={`${
             showMobileFilters ? 'grid' : 'hidden sm:grid'
-          } grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-100 pt-2.5`}
+          } grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12 border-t border-slate-100 pt-2.5`}
         >
           {/* Period Input */}
-          <div>
+          <div className="lg:col-span-4">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               {periodMode === 'date'
                 ? 'Tanggal Dinas'
@@ -857,21 +864,81 @@ export function TransfusionEpoPage({
                 : 'Cakupan Arsip'}
             </label>
             {periodMode === 'date' ? (
-              <input
-                type="date"
-                aria-label="Filter Tanggal Transfusi EPO"
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
-              />
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextDate = shiftIsoDate(dateFilter, -1, liveTodayDate);
+                    setDateFilter(nextDate);
+                    setMonthFilter(nextDate.slice(0, 7));
+                  }}
+                  className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                  aria-label="Tanggal sebelumnya"
+                  title="Hari sebelumnya"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <input
+                  type="date"
+                  aria-label="Filter Tanggal Transfusi EPO"
+                  value={dateFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setDateFilter(val);
+                    if (val) setMonthFilter(val.slice(0, 7));
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextDate = shiftIsoDate(dateFilter, 1, liveTodayDate);
+                    setDateFilter(nextDate);
+                    setMonthFilter(nextDate.slice(0, 7));
+                  }}
+                  className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                  aria-label="Tanggal berikutnya"
+                  title="Hari berikutnya"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             ) : periodMode === 'month' ? (
-              <input
-                type="month"
-                aria-label="Filter Bulan Transfusi EPO"
-                value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
-              />
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMonthFilter((prev) =>
+                      shiftMonthKey(prev, -1, liveTodayDate.slice(0, 7))
+                    )
+                  }
+                  className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                  aria-label="Bulan sebelumnya"
+                  title="Bulan sebelumnya"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <input
+                  type="month"
+                  aria-label="Filter Bulan Transfusi EPO"
+                  value={monthFilter}
+                  onChange={(e) => setMonthFilter(e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs text-slate-700 focus:border-[#0B5A8E] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMonthFilter((prev) =>
+                      shiftMonthKey(prev, 1, liveTodayDate.slice(0, 7))
+                    )
+                  }
+                  className="inline-flex h-[34px] w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B5A8E]/40"
+                  aria-label="Bulan berikutnya"
+                  title="Bulan berikutnya"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             ) : (
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600">
                 Seluruh Riwayat Tersimpan
@@ -880,7 +947,7 @@ export function TransfusionEpoPage({
           </div>
 
           {/* Shift */}
-          <div>
+          <div className="lg:col-span-2">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">Shift</label>
             <select
               aria-label="Filter Shift Transfusi EPO"
@@ -896,7 +963,7 @@ export function TransfusionEpoPage({
           </div>
 
           {/* Verification Status */}
-          <div>
+          <div className="lg:col-span-3">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Status Logbook
             </label>
@@ -916,7 +983,7 @@ export function TransfusionEpoPage({
           </div>
 
           {/* Search */}
-          <div>
+          <div className="lg:col-span-3">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Pencarian
             </label>
