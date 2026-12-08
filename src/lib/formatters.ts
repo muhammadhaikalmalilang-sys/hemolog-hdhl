@@ -328,39 +328,32 @@ export interface LogbookSubmissionAccess {
   deadlineWibLabel: string | null;
   windowLabel: string;
   reason: string | null;
+  unlockedByOverride?: boolean;
+  unlockRule?: VerificationUnlockRule | null;
 }
 
 export function getLogbookSubmissionAccess(
   entryDate: string,
   shift: ShiftType,
   entry?: {
+    id?: string;
     verificationStatus?: VerificationStatus;
     verifiedAt?: unknown;
     updatedAt?: unknown;
   } | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  unlockRules: VerificationUnlockRule[] = []
 ): LogbookSubmissionAccess {
   const wib = getWibDateAndMinutes(nowMs);
-  if (shift === 'Malam') {
-    const isToday = entryDate === wib.dateStr;
-    return {
-      canSubmitPending: isToday,
-      canEditRevision: true,
-      isWithinNormalWindow: isToday,
-      isRevisionGrace: false,
-      revisionExpired: false,
-      remainingRevisionMinutes: null,
-      deadlineWibLabel: null,
-      windowLabel: '21.00 – 07.00 WIB',
-      reason: isToday
-        ? null
-        : `Pengajuan verifikasi hanya berlaku pada tanggal tindakan berjalan (${formatDateId(wib.dateStr)}).`,
-    };
-  }
+  const normalWindowLabel =
+    shift === 'Malam' ? '21.00 – 07.00 WIB' : SUBMISSION_WINDOW_WIB[shift].label;
 
-  const win = SUBMISSION_WINDOW_WIB[shift];
   const isWithinNormalWindow =
-    entryDate === wib.dateStr && wib.minutes >= win.startMin && wib.minutes < win.endMin;
+    shift === 'Malam'
+      ? entryDate === wib.dateStr
+      : entryDate === wib.dateStr &&
+        wib.minutes >= SUBMISSION_WINDOW_WIB[shift].startMin &&
+        wib.minutes < SUBMISSION_WINDOW_WIB[shift].endMin;
 
   if (isWithinNormalWindow) {
     return {
@@ -371,10 +364,55 @@ export function getLogbookSubmissionAccess(
       revisionExpired: false,
       remainingRevisionMinutes: null,
       deadlineWibLabel: null,
-      windowLabel: win.label,
+      windowLabel: normalWindowLabel,
       reason: null,
+      unlockedByOverride: false,
+      unlockRule: null,
     };
   }
+
+  const activeUnlock = findActiveVerificationUnlock(
+    { id: entry?.id, date: entryDate, shift },
+    unlockRules,
+    nowMs
+  );
+  if (activeUnlock) {
+    const expiryLabel = formatUnlockExpiryWibLabel(activeUnlock.expiresAt);
+    return {
+      canSubmitPending: true,
+      canEditRevision: true,
+      isWithinNormalWindow: false,
+      isRevisionGrace: false,
+      revisionExpired: false,
+      remainingRevisionMinutes: null,
+      deadlineWibLabel: null,
+      windowLabel:
+        activeUnlock.expiresAt === null
+          ? 'Dibuka Admin (Tanpa Batas)'
+          : `Dibuka Admin s/d ${expiryLabel}`,
+      reason: null,
+      unlockedByOverride: true,
+      unlockRule: activeUnlock,
+    };
+  }
+
+  if (shift === 'Malam') {
+    return {
+      canSubmitPending: false,
+      canEditRevision: true,
+      isWithinNormalWindow: false,
+      isRevisionGrace: false,
+      revisionExpired: false,
+      remainingRevisionMinutes: null,
+      deadlineWibLabel: null,
+      windowLabel: normalWindowLabel,
+      reason: `Pengajuan verifikasi hanya berlaku pada tanggal tindakan berjalan (${formatDateId(wib.dateStr)}).`,
+      unlockedByOverride: false,
+      unlockRule: null,
+    };
+  }
+
+  const win = SUBMISSION_WINDOW_WIB[shift];
 
   if (entry?.verificationStatus === 'Revision') {
     const revStartMs = parseTimestampMs(entry.verifiedAt) ?? parseTimestampMs(entry.updatedAt);
@@ -393,6 +431,8 @@ export function getLogbookSubmissionAccess(
           deadlineWibLabel: deadlineWib.timeLabel,
           windowLabel: win.label,
           reason: null,
+          unlockedByOverride: false,
+          unlockRule: null,
         };
       }
       return {
@@ -405,6 +445,8 @@ export function getLogbookSubmissionAccess(
         deadlineWibLabel: deadlineWib.timeLabel,
         windowLabel: win.label,
         reason: `Batas waktu perbaikan revisi (1 jam sejak diminta revisi, berakhir pukul ${deadlineWib.timeLabel}) telah lewat. Logbook sudah tidak dapat diubah atau diajukan.`,
+        unlockedByOverride: false,
+        unlockRule: null,
       };
     }
 
@@ -418,6 +460,8 @@ export function getLogbookSubmissionAccess(
       deadlineWibLabel: null,
       windowLabel: win.label,
       reason: `Batas waktu perbaikan revisi di luar jam Shift ${shift} (${win.label}) telah berakhir.`,
+      unlockedByOverride: false,
+      unlockRule: null,
     };
   }
 
@@ -442,6 +486,8 @@ export function getLogbookSubmissionAccess(
     deadlineWibLabel: null,
     windowLabel: win.label,
     reason,
+    unlockedByOverride: false,
+    unlockRule: null,
   };
 }
 

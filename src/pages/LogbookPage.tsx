@@ -225,6 +225,24 @@ export function LogbookPage({
     [verificationUnlocks, nowMs]
   );
 
+  const unlockedOwnOverdueEntries = useMemo(() => {
+    if (isAdminMaster || !userProfile || activeUnlockRules.length === 0) return [];
+    return logbooks.filter((lb) => {
+      if (lb.nurseId !== userProfile.uid) return false;
+      if (lb.verificationStatus !== 'Draft' && lb.verificationStatus !== 'Revision') {
+        return false;
+      }
+      const access = getLogbookSubmissionAccess(
+        lb.date,
+        lb.shift,
+        lb,
+        nowMs,
+        activeUnlockRules
+      );
+      return Boolean(access.canSubmitPending && access.unlockedByOverride);
+    });
+  }, [isAdminMaster, userProfile, logbooks, nowMs, activeUnlockRules]);
+
   // Doctor overrides (automatically seeded from Administrator doctor_schedules per date+shift)
   const [showMedicalTeamEditor, setShowMedicalTeamEditor] = useState(false);
   const [dpjpOverride, setDpjpOverride] = useState<string>('');
@@ -1041,7 +1059,13 @@ export function LogbookPage({
       return;
     }
     if (own && own.verificationStatus === 'Revision') {
-      const revAccess = getLogbookSubmissionAccess(own.date, own.shift, own, Date.now());
+      const revAccess = getLogbookSubmissionAccess(
+        own.date,
+        own.shift,
+        own,
+        Date.now(),
+        verificationUnlocks
+      );
       if (!revAccess.canEditRevision) {
         setListFeedback(
           revAccess.reason ||
@@ -1780,6 +1804,71 @@ export function LogbookPage({
         <>
           {!isAdminMaster && (
             <>
+              {unlockedOwnOverdueEntries.length > 0 && (
+                <section className="rounded-xl border border-amber-300 bg-amber-50/90 p-4 shadow-xs space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <Unlock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                    <div className="min-w-0">
+                      <h3 className="text-xs sm:text-sm font-bold text-amber-950">
+                        Akses Pengajuan Verifikasi Susulan Dibuka Administrator ({unlockedOwnOverdueEntries.length} Logbook)
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-amber-800">
+                        Logbook Draft / Revisi Anda yang terlewat di bawah ini sudah dapat dilengkapi dan diajukan verifikasi ulang.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {unlockedOwnOverdueEntries.map((lb) => {
+                      const lbAccess = getLogbookSubmissionAccess(
+                        lb.date,
+                        lb.shift,
+                        lb,
+                        nowMs,
+                        activeUnlockRules
+                      );
+                      return (
+                        <div
+                          key={lb.id}
+                          className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-white px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-slate-900">
+                                {lb.patientName}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                ({lb.patientRm})
+                              </span>
+                              <VerificationBadge status={lb.verificationStatus} />
+                              <ShiftBadge shift={lb.shift} />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600">
+                              <span className="font-mono font-semibold text-slate-700">
+                                {formatDateId(lb.date)}
+                              </span>
+                              <span>·</span>
+                              <span>{lb.actionCategory}</span>
+                              <span>·</span>
+                              <span className="font-semibold text-amber-800">
+                                {lbAccess.windowLabel}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(lb)}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-700 shrink-0 whitespace-nowrap"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Lanjutkan &amp; Ajukan Verifikasi
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {/* Unified Shift Progress & Tim Medis Card */}
               <section className="rounded-xl border border-slate-200/90 bg-white shadow-xs divide-y divide-slate-100">
                 <div className="px-4 py-2.5 space-y-1.5">
@@ -2155,7 +2244,13 @@ export function LogbookPage({
                       const citoAssistant = own ? getCitoAssistantInfo(own) : null;
                       const isCitoItem = own ? isLogbookCitoCase(own) : false;
                       const ownSubAccess = own
-                        ? getLogbookSubmissionAccess(own.date, own.shift, own, nowMs)
+                        ? getLogbookSubmissionAccess(
+                            own.date,
+                            own.shift,
+                            own,
+                            nowMs,
+                            verificationUnlocks
+                          )
                         : null;
                       const revisionExpired =
                         own?.verificationStatus === 'Revision' &&
@@ -2270,6 +2365,15 @@ export function LogbookPage({
                                       <Clock className="h-3 w-3 shrink-0" />
                                       Sisa Revisi {ownSubAccess.remainingRevisionMinutes} mnt (s.d.{' '}
                                       {ownSubAccess.deadlineWibLabel})
+                                    </span>
+                                  )}
+                                {own &&
+                                  (own.verificationStatus === 'Draft' ||
+                                    own.verificationStatus === 'Revision') &&
+                                  ownSubAccess?.unlockedByOverride && (
+                                    <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-900">
+                                      <Unlock className="h-3 w-3 shrink-0 text-amber-700" />
+                                      {ownSubAccess.windowLabel}
                                     </span>
                                   )}
                                 {revisionExpired && (
@@ -2558,8 +2662,13 @@ export function LogbookPage({
                         const isOwner = item.nurseId === userProfile?.uid;
                         const itemRevExpired =
                           item.verificationStatus === 'Revision' &&
-                          getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
-                            .revisionExpired;
+                          getLogbookSubmissionAccess(
+                            item.date,
+                            item.shift,
+                            item,
+                            nowMs,
+                            verificationUnlocks
+                          ).revisionExpired;
                         const canNurseEdit =
                           isOwner &&
                           (item.verificationStatus === 'Draft' ||
@@ -2572,19 +2681,20 @@ export function LogbookPage({
                         const canDelete =
                           isAdminMaster ||
                           (isOwner && item.verificationStatus === 'Draft');
-                        const isPendingOrRevision =
-                          item.verificationStatus === 'Pending' ||
-                          item.verificationStatus === 'Revision';
+                        const isUnapproved = item.verificationStatus !== 'Approved';
                         const activeRowUnlock =
-                          isAdminMaster && isPendingOrRevision
+                          isAdminMaster && isUnapproved
                             ? findActiveVerificationUnlock(item, activeUnlockRules, nowMs)
                             : null;
                         const normalWindowOpen =
-                          isAdminMaster && isPendingOrRevision
-                            ? isVerificationNormalWindowOpen(item.date, item.shift, nowMs)
-                            : true;
+                          !isAdminMaster || !isUnapproved
+                            ? true
+                            : item.verificationStatus === 'Draft'
+                            ? getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
+                                .isWithinNormalWindow
+                            : isVerificationNormalWindowOpen(item.date, item.shift, nowMs);
                         const showAdminUnlockAction =
-                          isAdminMaster && isPendingOrRevision && (!normalWindowOpen || Boolean(activeRowUnlock));
+                          isAdminMaster && isUnapproved && (!normalWindowOpen || Boolean(activeRowUnlock));
 
                         return (
                           <div key={item.id} className="p-3.5 space-y-2.5 text-xs">
@@ -2750,8 +2860,13 @@ export function LogbookPage({
                             const isOwner = item.nurseId === userProfile?.uid;
                             const itemRevExpired =
                               item.verificationStatus === 'Revision' &&
-                              getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
-                                .revisionExpired;
+                              getLogbookSubmissionAccess(
+                                item.date,
+                                item.shift,
+                                item,
+                                nowMs,
+                                verificationUnlocks
+                              ).revisionExpired;
                             const canNurseEdit =
                               isOwner &&
                               (item.verificationStatus === 'Draft' ||
@@ -2764,20 +2879,21 @@ export function LogbookPage({
                             const canDelete =
                               isAdminMaster ||
                               (isOwner && item.verificationStatus === 'Draft');
-                            const isPendingOrRevision =
-                              item.verificationStatus === 'Pending' ||
-                              item.verificationStatus === 'Revision';
+                            const isUnapproved = item.verificationStatus !== 'Approved';
                             const activeRowUnlock =
-                              isAdminMaster && isPendingOrRevision
+                              isAdminMaster && isUnapproved
                                 ? findActiveVerificationUnlock(item, activeUnlockRules, nowMs)
                                 : null;
                             const normalWindowOpen =
-                              isAdminMaster && isPendingOrRevision
-                                ? isVerificationNormalWindowOpen(item.date, item.shift, nowMs)
-                                : true;
+                              !isAdminMaster || !isUnapproved
+                                ? true
+                                : item.verificationStatus === 'Draft'
+                                ? getLogbookSubmissionAccess(item.date, item.shift, item, nowMs)
+                                    .isWithinNormalWindow
+                                : isVerificationNormalWindowOpen(item.date, item.shift, nowMs);
                             const showAdminUnlockAction =
                               isAdminMaster &&
-                              isPendingOrRevision &&
+                              isUnapproved &&
                               (!normalWindowOpen || Boolean(activeRowUnlock));
 
                             return (

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Eye, Search } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Eye, Pencil, Search, Unlock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import {
   formatDateId,
   formatFullDayDateId,
   getCitoAssistantInfo,
+  getLogbookSubmissionAccess,
   isNurseCreditedOnLogbook,
 } from '../lib/formatters';
 import { ShiftBadge, VerificationBadge } from '../components/ui/StatusBadge';
@@ -15,12 +16,21 @@ import type {
   Doctor,
   LogbookEntry,
   LogbookFormTemplate,
+  LogbookLock,
   Machine,
   MachineLock,
   Patient,
+  PjShiftAssignmentEntry,
   ReportEntry,
   StaffDirectoryEntry,
+  VerificationUnlockRule,
 } from '../types';
+
+const LazyLogbookWizardModal = lazy(() =>
+  import('../components/logbook/LogbookWizardModal').then((m) => ({
+    default: m.LogbookWizardModal,
+  }))
+);
 
 interface HistoryPageProps {
   logbooks: LogbookEntry[];
@@ -30,11 +40,15 @@ interface HistoryPageProps {
   machines?: Machine[];
   actionCategories?: ActionCategory[];
   staffDirectory?: StaffDirectoryEntry[];
+  logbookLocks?: LogbookLock[];
   machineLocks?: MachineLock[];
+  pjShiftAssignments?: PjShiftAssignmentEntry[];
   formTemplate?: LogbookFormTemplate;
+  verificationUnlocks?: VerificationUnlockRule[];
   archiveLoading?: boolean;
   onEnsureMonthLoaded?: (monthKey: string) => Promise<void> | void;
   onEnsureAllArchivesLoaded?: () => Promise<void> | void;
+  onEnsureLogbookDetailsByIds?: (ids: string[]) => Promise<void> | void;
 }
 
 export function HistoryPage({
@@ -45,20 +59,25 @@ export function HistoryPage({
   machines = [],
   actionCategories = [],
   staffDirectory = [],
+  logbookLocks = [],
   machineLocks = [],
+  pjShiftAssignments = [],
   formTemplate,
+  verificationUnlocks = [],
   archiveLoading = false,
   onEnsureMonthLoaded,
   onEnsureAllArchivesLoaded,
+  onEnsureLogbookDetailsByIds,
 }: HistoryPageProps) {
   const { userProfile } = useAuth();
-  const { todayDate: liveTodayDate } = useLiveClock();
+  const { todayDate: liveTodayDate, nowMs } = useLiveClock();
   const [todayDate, setTodayDate] = useState(liveTodayDate);
   const [dateFilter, setDateFilter] = useState(liveTodayDate);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [tab, setTab] = useState<'logbook' | 'shift_reports'>('logbook');
   const [detailEntryId, setDetailEntryId] = useState<string | null>(null);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
 
   useEffect(() => {
     if (liveTodayDate !== todayDate) {
@@ -92,6 +111,39 @@ export function HistoryPage({
         : null,
     [ownManagedLogbooks, detailEntryId]
   );
+
+  const editingEntry = useMemo(
+    () =>
+      editingEntryId
+        ? ownManagedLogbooks.find((item) => item.id === editingEntryId) || null
+        : null,
+    [ownManagedLogbooks, editingEntryId]
+  );
+
+  const unlockedOwnOverdueEntries = useMemo(() => {
+    if (!uid || verificationUnlocks.length === 0) return [];
+    return ownManagedLogbooks.filter((item) => {
+      if (item.nurseId !== uid) return false;
+      if (item.verificationStatus !== 'Draft' && item.verificationStatus !== 'Revision') {
+        return false;
+      }
+      const access = getLogbookSubmissionAccess(
+        item.date,
+        item.shift,
+        item,
+        nowMs,
+        verificationUnlocks
+      );
+      return Boolean(access.canSubmitPending && access.unlockedByOverride);
+    });
+  }, [ownManagedLogbooks, uid, nowMs, verificationUnlocks]);
+
+  const handleOpenEdit = (entry: LogbookEntry) => {
+    if (entry.wizardDetails === undefined && onEnsureLogbookDetailsByIds) {
+      void onEnsureLogbookDetailsByIds([entry.id]);
+    }
+    setEditingEntryId(entry.id);
+  };
 
   const filteredLogbooks = useMemo(() => {
     return ownManagedLogbooks.filter((item) => {
@@ -159,6 +211,39 @@ export function HistoryPage({
 
       {tab === 'logbook' ? (
         <>
+          {unlockedOwnOverdueEntries.length > 0 && (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <Unlock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div>
+                  <p className="font-semibold">
+                    Akses Pengajuan Verifikasi Susulan Dibuka Administrator ({unlockedOwnOverdueEntries.length} logbook Draft/Revisi)
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-amber-800">
+                    Tanggal:{' '}
+                    {Array.from(new Set(unlockedOwnOverdueEntries.map((i) => formatDateId(i.date))))
+                      .slice(0, 4)
+                      .join(', ')}
+                    . Anda dapat melengkapi dan mengajukan verifikasi ulang sekarang.
+                  </p>
+                </div>
+              </div>
+              {(dateFilter !== '' || statusFilter !== 'ALL') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilter('');
+                    setStatusFilter('ALL');
+                    setSearchTerm('');
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 shrink-0 whitespace-nowrap"
+                >
+                  Tampilkan Semua Terbuka
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="relative">
@@ -243,62 +328,102 @@ export function HistoryPage({
             ) : (
               <>
                 <div className="md:hidden divide-y divide-slate-100">
-                  {filteredLogbooks.map((item) => (
-                    <div key={item.id} className="p-3.5 space-y-2 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 truncate">{item.patientName}</p>
-                          <p className="font-mono text-[11px] text-slate-500">
-                            RM {item.patientRm} · UF {item.ufAchieved} ml
-                          </p>
-                        </div>
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <VerificationBadge status={item.verificationStatus} />
-                          <ShiftBadge shift={item.shift} />
-                        </div>
-                      </div>
+                  {filteredLogbooks.map((item) => {
+                    const isOwner = item.nurseId === uid;
+                    const subAccess = getLogbookSubmissionAccess(
+                      item.date,
+                      item.shift,
+                      item,
+                      nowMs,
+                      verificationUnlocks
+                    );
+                    const canContinueOrSubmit =
+                      isOwner &&
+                      (item.verificationStatus === 'Draft' ||
+                        (item.verificationStatus === 'Revision' && subAccess.canEditRevision));
 
-                      <div className="rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-700 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono font-semibold text-slate-900">
-                            {formatDateId(item.date)} ({item.startTime}–{item.endTime})
-                          </span>
-                          <span className="font-mono font-semibold">{item.machineNumber}</span>
+                    return (
+                      <div key={item.id} className="p-3.5 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{item.patientName}</p>
+                            <p className="font-mono text-[11px] text-slate-500">
+                              RM {item.patientRm} · UF {item.ufAchieved} ml
+                            </p>
+                          </div>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <VerificationBadge status={item.verificationStatus} />
+                            <ShiftBadge shift={item.shift} />
+                          </div>
                         </div>
-                        <div>
-                          {item.actionCategory} · Perawat: {item.nurseName}
-                          {(() => {
-                            const asst = getCitoAssistantInfo(item);
-                            if (!asst) return null;
-                            return (
-                              <span className="ml-1 font-semibold text-rose-700">
-                                {item.nurseId === uid
-                                  ? `(+ ${asst.name} · Tim CITO)`
-                                  : '(Anda: Pendamping Tim CITO)'}
-                              </span>
-                            );
-                          })()}
-                        </div>
-                        {item.verifiedByName && (
-                          <div className="text-slate-500">Verifikator: {item.verifiedByName}</div>
-                        )}
-                        {item.verificationNote && (
-                          <div className="italic text-slate-600">“{item.verificationNote}”</div>
-                        )}
-                      </div>
 
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => setDetailEntryId(item.id)}
-                          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          Lihat Detail Lengkap
-                        </button>
+                        <div className="rounded-lg bg-slate-50 p-2.5 text-[11px] text-slate-700 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-semibold text-slate-900">
+                              {formatDateId(item.date)} ({item.startTime}–{item.endTime})
+                            </span>
+                            <span className="font-mono font-semibold">{item.machineNumber}</span>
+                          </div>
+                          <div>
+                            {item.actionCategory} · Perawat: {item.nurseName}
+                            {(() => {
+                              const asst = getCitoAssistantInfo(item);
+                              if (!asst) return null;
+                              return (
+                                <span className="ml-1 font-semibold text-rose-700">
+                                  {item.nurseId === uid
+                                    ? `(+ ${asst.name} · Tim CITO)`
+                                    : '(Anda: Pendamping Tim CITO)'}
+                                </span>
+                              );
+                            })()}
+                          </div>
+                          {item.verifiedByName && (
+                            <div className="text-slate-500">Verifikator: {item.verifiedByName}</div>
+                          )}
+                          {item.verificationNote && (
+                            <div className="italic text-slate-600">“{item.verificationNote}”</div>
+                          )}
+                        </div>
+
+                        {canContinueOrSubmit && subAccess.unlockedByOverride && (
+                          <div className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                            <Unlock className="h-3 w-3 shrink-0 text-amber-700" />
+                            <span className="truncate">{subAccess.windowLabel}</span>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setDetailEntryId(item.id)}
+                            className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Lihat Detail
+                          </button>
+                          {canContinueOrSubmit && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(item)}
+                              className={`inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${
+                                subAccess.unlockedByOverride
+                                  ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                  : 'border border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'
+                              }`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              {subAccess.unlockedByOverride
+                                ? 'Lanjutkan & Ajukan'
+                                : item.verificationStatus === 'Draft'
+                                ? 'Lanjutkan Draft'
+                                : 'Perbaiki Revisi'}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="hidden md:block overflow-x-auto">
@@ -314,68 +439,114 @@ export function HistoryPage({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredLogbooks.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="font-mono font-semibold text-slate-900 tabular-nums">
-                              {formatDateId(item.date)}
-                            </div>
-                            <div className="mt-1">
-                              <ShiftBadge shift={item.shift} />
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-slate-900">{item.patientName}</div>
-                            <div className="font-mono text-[11px] text-slate-500">
-                              {item.patientRm} · UF {item.ufAchieved} ml
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-medium text-slate-800">{item.actionCategory}</div>
-                            <div className="font-mono text-[11px] text-slate-500">
-                              {item.machineNumber} · {item.startTime}–{item.endTime}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">
-                            <div>{item.nurseName}</div>
-                            {(() => {
-                              const asst = getCitoAssistantInfo(item);
-                              if (!asst) return null;
-                              return (
-                                <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
-                                  {item.nurseId === uid
-                                    ? `+ ${asst.name} (Tim CITO)`
-                                    : 'Tim CITO (Anda: Pendamping)'}
+                      {filteredLogbooks.map((item) => {
+                        const isOwner = item.nurseId === uid;
+                        const subAccess = getLogbookSubmissionAccess(
+                          item.date,
+                          item.shift,
+                          item,
+                          nowMs,
+                          verificationUnlocks
+                        );
+                        const canContinueOrSubmit =
+                          isOwner &&
+                          (item.verificationStatus === 'Draft' ||
+                            (item.verificationStatus === 'Revision' && subAccess.canEditRevision));
+
+                        return (
+                          <tr key={item.id} className="hover:bg-slate-50">
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                                {formatDateId(item.date)}
+                              </div>
+                              <div className="mt-1">
+                                <ShiftBadge shift={item.shift} />
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-semibold text-slate-900">{item.patientName}</div>
+                              <div className="font-mono text-[11px] text-slate-500">
+                                {item.patientRm} · UF {item.ufAchieved} ml
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="font-medium text-slate-800">{item.actionCategory}</div>
+                              <div className="font-mono text-[11px] text-slate-500">
+                                {item.machineNumber} · {item.startTime}–{item.endTime}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-slate-700">
+                              <div>{item.nurseName}</div>
+                              {(() => {
+                                const asst = getCitoAssistantInfo(item);
+                                if (!asst) return null;
+                                return (
+                                  <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                                    {item.nurseId === uid
+                                      ? `+ ${asst.name} (Tim CITO)`
+                                      : 'Tim CITO (Anda: Pendamping)'}
+                                  </div>
+                                );
+                              })()}
+                            </td>
+                            <td className="px-4 py-3">
+                              <VerificationBadge status={item.verificationStatus} />
+                              {canContinueOrSubmit && subAccess.unlockedByOverride && (
+                                <div className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                  <Unlock className="h-2.5 w-2.5 shrink-0" />
+                                  {subAccess.windowLabel}
                                 </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-4 py-3">
-                            <VerificationBadge status={item.verificationStatus} />
-                            {item.verifiedByName && (
-                              <p className="mt-1 text-[11px] text-slate-500">
-                                Oleh: {item.verifiedByName}
-                              </p>
-                            )}
-                            {item.verificationNote && (
-                              <p className="mt-0.5 text-[11px] text-slate-600 italic">
-                                “{item.verificationNote}”
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => setDetailEntryId(item.id)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
-                              title="Lihat Detail Logbook Lengkap (Bagian 1–8)"
-                            >
-                              <Eye className="h-3.5 w-3.5" />
-                              Detail
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                              )}
+                              {item.verifiedByName && (
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Oleh: {item.verifiedByName}
+                                </p>
+                              )}
+                              {item.verificationNote && (
+                                <p className="mt-0.5 text-[11px] text-slate-600 italic">
+                                  “{item.verificationNote}”
+                                </p>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailEntryId(item.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                                  title="Lihat Detail Logbook Lengkap (Bagian 1–8)"
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  Detail
+                                </button>
+                                {canContinueOrSubmit && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEdit(item)}
+                                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                                      subAccess.unlockedByOverride
+                                        ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                        : 'border border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'
+                                    }`}
+                                    title={
+                                      subAccess.unlockedByOverride
+                                        ? 'Lanjutkan dan ajukan verifikasi susulan'
+                                        : 'Lanjutkan pengisian logbook'
+                                    }
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    {subAccess.unlockedByOverride
+                                      ? 'Lanjutkan & Ajukan'
+                                      : item.verificationStatus === 'Draft'
+                                      ? 'Lanjutkan'
+                                      : 'Revisi'}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -436,6 +607,41 @@ export function HistoryPage({
           formTemplate={formTemplate}
           onClose={() => setDetailEntryId(null)}
         />
+      )}
+
+      {editingEntry && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4">
+              <div className="rounded-xl border border-slate-200 bg-white px-6 py-4 text-xs font-semibold text-slate-700 shadow-lg">
+                Memuat formulir asuhan keperawatan...
+              </div>
+            </div>
+          }
+        >
+          <LazyLogbookWizardModal
+            editingEntry={editingEntry}
+            initialPatientId={editingEntry.patientId}
+            initialMachineId={editingEntry.machineId}
+            initialDate={editingEntry.date}
+            initialShift={editingEntry.shift}
+            initialDoctorId={editingEntry.doctorId}
+            initialDutyDoctorId={editingEntry.dutyDoctorId}
+            initialDutyDoctorName={editingEntry.dutyDoctorName}
+            logbooks={ownManagedLogbooks}
+            logbookLocks={logbookLocks}
+            machineLocks={machineLocks}
+            patients={patients}
+            doctors={doctors}
+            machines={machines}
+            actionCategories={actionCategories}
+            staffDirectory={staffDirectory}
+            pjShiftAssignments={pjShiftAssignments}
+            formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
+            onClose={() => setEditingEntryId(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

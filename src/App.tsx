@@ -472,11 +472,15 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             machines={machines}
             actionCategories={actionCategories}
             staffDirectory={staffDirectory}
+            logbookLocks={logbookLocks}
             machineLocks={machineLocks}
+            pjShiftAssignments={pjShiftAssignments}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             archiveLoading={archiveLoading}
             onEnsureMonthLoaded={ensureMonthDetailsLoaded}
             onEnsureAllArchivesLoaded={ensureAllArchiveDetailsLoaded}
+            onEnsureLogbookDetailsByIds={ensureLogbookDetailsByIds}
           />
         );
       case 'laporan_pasien':

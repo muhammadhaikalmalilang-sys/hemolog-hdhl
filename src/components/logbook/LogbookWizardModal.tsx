@@ -2906,7 +2906,8 @@ export function LogbookWizardModal({
       preCheckDate,
       preCheckShift,
       currentEntry || editingEntry || null,
-      Date.now()
+      Date.now(),
+      verificationUnlocks
     );
 
     if (!isVerifierEdit && currentEntry?.verificationStatus === 'Revision' && !liveSubAccess.canEditRevision) {
@@ -3823,7 +3824,13 @@ export function LogbookWizardModal({
 
     if (!readOnly && !isVerifierEdit && !detailsLoading) {
       const activeForAccess = editingEntry || autoSavedEntryRef.current;
-      const switchAccess = getLogbookSubmissionAccess(date, shift, activeForAccess, Date.now());
+      const switchAccess = getLogbookSubmissionAccess(
+        date,
+        shift,
+        activeForAccess,
+        Date.now(),
+        verificationUnlocks
+      );
       const revisionLocked =
         activeForAccess?.verificationStatus === 'Revision' && !switchAccess.canEditRevision;
       if (!revisionLocked) {
@@ -6485,8 +6492,20 @@ export function LogbookWizardModal({
                     date,
                     shift,
                     activeEntry || editingEntry || null,
-                    nowMs
+                    nowMs,
+                    verificationUnlocks
                   );
+                  if (step8Access.unlockedByOverride) {
+                    return (
+                      <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
+                        <Unlock className="h-4 w-4 shrink-0 mt-0.5 text-amber-700" />
+                        <span>
+                          <strong>Akses Pengajuan Susulan Dibuka Admin:</strong>{' '}
+                          {step8Access.windowLabel}. Anda dapat melengkapi dan mengajukan verifikasi ulang logbook ini sekarang.
+                        </span>
+                      </div>
+                    );
+                  }
                   if (step8Access.isRevisionGrace) {
                     return (
                       <div className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
@@ -6710,7 +6729,8 @@ export function LogbookWizardModal({
                   date,
                   shift,
                   activeEntry || editingEntry || null,
-                  nowMs
+                  nowMs,
+                  verificationUnlocks
                 );
                 const isRevisionLocked =
                   (activeEntry?.verificationStatus === 'Revision' ||

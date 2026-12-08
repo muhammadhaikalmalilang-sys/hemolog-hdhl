@@ -225,7 +225,7 @@ export function VerificationUnlockModal({
                 Buka Verifikasi Logbook Terlewat
               </h3>
               <p className="mt-0.5 text-xs text-slate-600">
-                Memberi akses sementara kepada verifikator (Koordinator Unit HD, Kepala Ruang, atau PJ Shift) untuk memverifikasi logbook yang sudah melewati batas jam WIB.
+                Memberi akses sementara kepada Kepala Ruang, PJ Shift, dan Perawat Pelaksana untuk mengajukan ulang logbook Draft/Revisi yang terlewat, serta kepada verifikator untuk melakukan validasi di luar jam WIB.
               </p>
             </div>
           </div>
@@ -344,7 +344,11 @@ export function VerificationUnlockModal({
                   <strong className="font-mono text-slate-900 tabular-nums">
                     {verifiableCount}
                   </strong>{' '}
-                  logbook menunggu verifikasi / revisi
+                  logbook menunggu verifikasi / revisi dan{' '}
+                  <strong className="font-mono text-slate-900 tabular-nums">
+                    {matchingStats.draftCount}
+                  </strong>{' '}
+                  logbook berstatus <strong>Draft</strong>
                   {scope === 'date_shift' && (
                     <>
                       {' '}
@@ -356,10 +360,10 @@ export function VerificationUnlockModal({
                 </span>
               </div>
               {matchingStats.draftCount > 0 && (
-                <div className="flex items-start gap-1.5 pl-6 text-[11px] text-amber-800">
+                <div className="flex items-start gap-1.5 pl-6 text-[11px] text-[#0B5A8E]">
                   <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                   <span>
-                    Terdapat {matchingStats.draftCount} entri masih berstatus <strong>Draft</strong>. Hanya entri berstatus Pending atau Revisi yang dapat diverifikasi oleh verifikator.
+                    Selama akses dibuka, Kepala Ruang / PJ Shift / Perawat Pelaksana dapat melengkapi dan mengajukan verifikasi ulang untuk {matchingStats.draftCount} entri <strong>Draft</strong> tersebut, lalu verifikator dapat langsung memvalidasinya.
                   </span>
                 </div>
               )}
