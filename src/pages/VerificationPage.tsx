@@ -8,6 +8,7 @@ import {
   Eye,
   Pencil,
   Search,
+  Unlock,
   X,
 } from 'lucide-react';
 import { handleDbError, OperationType } from '../lib/supabase';
@@ -45,6 +46,7 @@ import type {
   Patient,
   StaffDirectoryEntry,
   VerificationStatus,
+  VerificationUnlockRule,
 } from '../types';
 
 interface VerificationPageProps {
@@ -57,6 +59,7 @@ interface VerificationPageProps {
   actionCategories: ActionCategory[];
   staffDirectory: StaffDirectoryEntry[];
   formTemplate?: LogbookFormTemplate;
+  verificationUnlocks?: VerificationUnlockRule[];
   archiveLoading?: boolean;
   onEnsureMonthLoaded?: (monthKey: string) => Promise<void> | void;
   onEnsureAllArchivesLoaded?: () => Promise<void> | void;
@@ -73,6 +76,7 @@ export function VerificationPage({
   actionCategories,
   staffDirectory,
   formTemplate,
+  verificationUnlocks = [],
   archiveLoading = false,
   onEnsureMonthLoaded,
   onEnsureAllArchivesLoaded,
@@ -126,10 +130,17 @@ export function VerificationPage({
   }, [dateFilter, statusFilter, onEnsureMonthLoaded, onEnsureAllArchivesLoaded]);
 
   useEffect(() => {
-    if (!dateFilter || !onEnsureLogbookDetailsByIds) return;
-    const missingIds = logbooks
-      .filter((lb) => lb.date === dateFilter && lb.wizardDetails === undefined)
-      .map((lb) => lb.id);
+    if (!onEnsureLogbookDetailsByIds) return;
+    const targetItems = dateFilter
+      ? logbooks.filter((lb) => lb.date === dateFilter && lb.wizardDetails === undefined)
+      : logbooks
+          .filter(
+            (lb) =>
+              (lb.verificationStatus === 'Pending' || lb.verificationStatus === 'Revision') &&
+              lb.wizardDetails === undefined
+          )
+          .slice(0, 60);
+    const missingIds = targetItems.map((lb) => lb.id);
     if (missingIds.length > 0) {
       void onEnsureLogbookDetailsByIds(missingIds);
     }
@@ -161,6 +172,23 @@ export function VerificationPage({
       ).length,
     [logbooks, userProfile, staffDirectory]
   );
+
+  const unlockedAssignedEntries = useMemo(() => {
+    if (!userProfile || isAdminUser || verificationUnlocks.length === 0) return [];
+    return logbooks.filter((item) => {
+      if (item.verificationStatus !== 'Pending' && item.verificationStatus !== 'Revision') {
+        return false;
+      }
+      if (!isLogbookAssignedToVerifier(item, userProfile, staffDirectory)) return false;
+      const access = getLogbookVerificationAccess(
+        item,
+        userProfile,
+        nowMs,
+        verificationUnlocks
+      );
+      return Boolean(access.allowed && access.unlockedByOverride);
+    });
+  }, [logbooks, userProfile, isAdminUser, staffDirectory, nowMs, verificationUnlocks]);
 
   const baseQueueItems = useMemo(() => {
     return logbooks.filter((item) => {
@@ -276,9 +304,9 @@ export function VerificationPage({
       queueItems.filter(
         (item) =>
           item.verificationStatus !== 'Approved' &&
-          getLogbookVerificationAccess(item, userProfile, nowMs).allowed
+          getLogbookVerificationAccess(item, userProfile, nowMs, verificationUnlocks).allowed
       ),
-    [queueItems, userProfile, nowMs]
+    [queueItems, userProfile, nowMs, verificationUnlocks]
   );
 
   useEffect(() => {
@@ -303,7 +331,12 @@ export function VerificationPage({
 
   const handleVerify = async (entry: LogbookEntry, nextStatus: VerificationStatus, note?: string) => {
     if (!authUser || !userProfile || !entry.id) return;
-    const access = getLogbookVerificationAccess(entry, userProfile, Date.now());
+    const access = getLogbookVerificationAccess(
+      entry,
+      userProfile,
+      Date.now(),
+      verificationUnlocks
+    );
     if (!access.allowed) {
       showToast(access.reason || 'Tidak dapat memverifikasi di luar jam operasional WIB.', 'error');
       return;
@@ -355,7 +388,7 @@ export function VerificationPage({
     const targets = approvableQueueItems.filter(
       (item) =>
         selectedIds.has(item.id) &&
-        getLogbookVerificationAccess(item, userProfile, now).allowed
+        getLogbookVerificationAccess(item, userProfile, now, verificationUnlocks).allowed
     );
     if (targets.length === 0) {
       showToast('Tidak ada logbook terpilih yang masih berada dalam jam verifikasi WIB.', 'error');
@@ -411,6 +444,41 @@ export function VerificationPage({
           <span>
             Akun Administrator tidak memiliki wewenang untuk memberikan verifikasi logbook.
           </span>
+        </div>
+      )}
+
+      {unlockedAssignedEntries.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <Unlock className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">
+                Akses Verifikasi Susulan Dibuka Administrator ({unlockedAssignedEntries.length} logbook)
+              </p>
+              <p className="mt-0.5 text-[11px] text-amber-800">
+                Logbook terlewat pada tanggal{' '}
+                {Array.from(new Set(unlockedAssignedEntries.map((i) => formatDateId(i.date))))
+                  .slice(0, 4)
+                  .join(', ')}{' '}
+                kini dapat diperiksa dan disetujui.
+              </p>
+            </div>
+          </div>
+          {(dateFilter !== '' || shiftFilter !== 'ALL' || statusFilter === 'Approved' || priorityFilter !== 'ALL') && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter('');
+                setShiftFilter('ALL');
+                setStatusFilter('ALL');
+                setPriorityFilter('ALL');
+                setSearchTerm('');
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 shrink-0 whitespace-nowrap"
+            >
+              Tampilkan Antrian Dibuka
+            </button>
+          )}
         </div>
       )}
 
@@ -668,7 +736,12 @@ export function VerificationPage({
               )}
 
               {queueItems.map((item) => {
-                const verAccess = getLogbookVerificationAccess(item, userProfile, nowMs);
+                const verAccess = getLogbookVerificationAccess(
+                  item,
+                  userProfile,
+                  nowMs,
+                  verificationUnlocks
+                );
                 const canEditItem =
                   canEditBeforeVerify &&
                   verAccess.allowed &&
@@ -725,6 +798,15 @@ export function VerificationPage({
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         <VerificationBadge status={item.verificationStatus} />
                         <ShiftBadge shift={item.shift} />
+                        {verAccess.allowed && verAccess.unlockedByOverride && (
+                          <span
+                            title={verAccess.windowLabel}
+                            className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                          >
+                            <Unlock className="h-2.5 w-2.5 shrink-0" />
+                            Dibuka Admin
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -852,7 +934,12 @@ export function VerificationPage({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {queueItems.map((item) => {
-                    const verAccess = getLogbookVerificationAccess(item, userProfile, nowMs);
+                    const verAccess = getLogbookVerificationAccess(
+                      item,
+                      userProfile,
+                      nowMs,
+                      verificationUnlocks
+                    );
                     const canEditItem =
                       canEditBeforeVerify &&
                       verAccess.allowed &&
@@ -972,6 +1059,15 @@ export function VerificationPage({
                               Tujuan: {item.targetVerifierName}
                             </p>
                           )}
+                          {verAccess.allowed && verAccess.unlockedByOverride && (
+                            <div
+                              title={verAccess.windowLabel}
+                              className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                            >
+                              <Unlock className="h-2.5 w-2.5 shrink-0" />
+                              {verAccess.windowLabel}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
@@ -1059,10 +1155,16 @@ export function VerificationPage({
             actionCategories={actionCategories}
             staffDirectory={staffDirectory}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             verifierReview={{
               canEdit: Boolean(
                 canEditBeforeVerify &&
-                  getLogbookVerificationAccess(selectedEntry, userProfile, nowMs).allowed &&
+                  getLogbookVerificationAccess(
+                    selectedEntry,
+                    userProfile,
+                    nowMs,
+                    verificationUnlocks
+                  ).allowed &&
                   (selectedEntry.verificationStatus === 'Pending' ||
                     selectedEntry.verificationStatus === 'Revision')
               ),
@@ -1122,6 +1224,7 @@ export function VerificationPage({
             actionCategories={actionCategories}
             staffDirectory={staffDirectory}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             onSaved={() => {
               const msg = `Perubahan logbook ${editingWizardEntry.patientName} berhasil disimpan.`;
               setEditSuccessMsg(msg);

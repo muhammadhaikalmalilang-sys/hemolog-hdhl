@@ -169,6 +169,7 @@ function WorkspaceShell() {
     doctorSchedules,
     allReports,
     formTemplate,
+    verificationUnlocks,
   } = useUnitData();
 
   const prefetchMenu = useCallback((menuId: MenuId) => {
@@ -412,6 +413,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             doctorSchedules={doctorSchedules}
             pjShiftAssignments={pjShiftAssignments}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             archiveLoading={archiveLoading}
             onEnsureMonthLoaded={ensureMonthLoaded}
             onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}
@@ -434,6 +436,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             doctorSchedules={doctorSchedules}
             pjShiftAssignments={pjShiftAssignments}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             archiveLoading={archiveLoading}
             onEnsureMonthLoaded={ensureMonthLoaded}
             onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}
@@ -452,6 +455,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated, service_
             actionCategories={actionCategories}
             staffDirectory={staffDirectory}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             archiveLoading={archiveLoading}
             onEnsureMonthLoaded={ensureMonthLoaded}
             onEnsureAllArchivesLoaded={ensureAllArchivesLoaded}

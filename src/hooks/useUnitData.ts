@@ -36,6 +36,10 @@ import {
   LOGBOOK_TEMPLATE_DOC_ID,
   mergeWithDefaultTemplate,
 } from '../lib/logbookTemplate';
+import {
+  parseVerificationUnlocks,
+  VERIFICATION_UNLOCKS_DOC_ID,
+} from '../lib/verificationUnlocks';
 import type {
   ActionCategory,
   Doctor,
@@ -51,6 +55,7 @@ import type {
   ScheduleEntry,
   StaffDirectoryEntry,
   UserProfile,
+  VerificationUnlockRule,
 } from '../types';
 
 const MONTH_KEY_RE = /^\d{4}-\d{2}$/;
@@ -142,6 +147,7 @@ export function useUnitData() {
   const [doctorSchedules, setDoctorSchedules] = useState<DoctorScheduleEntry[]>([]);
   const [allReportsRaw, setAllReportsRaw] = useState<ReportEntry[]>([]);
   const [formTemplate, setFormTemplate] = useState<LogbookFormTemplate>(DEFAULT_LOGBOOK_TEMPLATE);
+  const [verificationUnlocks, setVerificationUnlocks] = useState<VerificationUnlockRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [archiveRequestCount, setArchiveRequestCount] = useState(0);
   const [allArchivesLoaded, setAllArchivesLoaded] = useState(false);
@@ -533,6 +539,7 @@ export function useUnitData() {
       'pj_shift_assignments',
       'logbook_locks',
       'machine_locks',
+      'form_templates',
     ]);
 
     return onDbMutation((event) => {
@@ -557,6 +564,13 @@ export function useUnitData() {
           setLogbookLocks((prev) => prev.filter((item) => !idsToDelete.has(item.id)));
         } else if (event.table === 'machine_locks') {
           setMachineLocks((prev) => prev.filter((item) => !idsToDelete.has(item.id)));
+        } else if (event.table === 'form_templates') {
+          if (idsToDelete.has(LOGBOOK_TEMPLATE_DOC_ID)) {
+            setFormTemplate(DEFAULT_LOGBOOK_TEMPLATE);
+          }
+          if (idsToDelete.has(VERIFICATION_UNLOCKS_DOC_ID)) {
+            setVerificationUnlocks([]);
+          }
         }
         return;
       }
@@ -588,6 +602,12 @@ export function useUnitData() {
           setLogbookLocks((prev) => mergeListByKey(prev, mapLogbookLockRow(row), (l) => l.id));
         } else if (event.table === 'machine_locks' && row.month_key === activeMonthKeyRef.current) {
           setMachineLocks((prev) => mergeListByKey(prev, mapMachineLockRow(row), (l) => l.id));
+        } else if (event.table === 'form_templates') {
+          if (row.id === LOGBOOK_TEMPLATE_DOC_ID) {
+            setFormTemplate(mergeWithDefaultTemplate(mapFormTemplateRow(row)));
+          } else if (row.id === VERIFICATION_UNLOCKS_DOC_ID) {
+            setVerificationUnlocks(parseVerificationUnlocks(row.sections));
+          }
         }
         return;
       }
@@ -800,7 +820,10 @@ export function useUnitData() {
               .order('date', { ascending: false })
               .order('id', { ascending: true })
           ),
-          sb.from('form_templates').select('*').eq('id', LOGBOOK_TEMPLATE_DOC_ID).maybeSingle(),
+          sb
+            .from('form_templates')
+            .select('*')
+            .in('id', [LOGBOOK_TEMPLATE_DOC_ID, VERIFICATION_UNLOCKS_DOC_ID]),
         ]);
 
         if (cancelled) return;
@@ -884,10 +907,16 @@ export function useUnitData() {
         setLogbookLocks(plRows);
         setMachineLocks(mlRows);
 
-        if (!tplRes.error && tplRes.data) {
-          setFormTemplate(mergeWithDefaultTemplate(mapFormTemplateRow(tplRes.data)));
+        if (!tplRes.error && Array.isArray(tplRes.data)) {
+          const tplRow = tplRes.data.find((r) => r.id === LOGBOOK_TEMPLATE_DOC_ID);
+          const unlockRow = tplRes.data.find((r) => r.id === VERIFICATION_UNLOCKS_DOC_ID);
+          setFormTemplate(
+            tplRow ? mergeWithDefaultTemplate(mapFormTemplateRow(tplRow)) : DEFAULT_LOGBOOK_TEMPLATE
+          );
+          setVerificationUnlocks(unlockRow ? parseVerificationUnlocks(unlockRow.sections) : []);
         } else {
           setFormTemplate(DEFAULT_LOGBOOK_TEMPLATE);
+          setVerificationUnlocks([]);
         }
 
         loadedMonthsRef.current.add(activeMonthKey);
@@ -1240,14 +1269,27 @@ export function useUnitData() {
           event: '*',
           schema: 'public',
           table: 'form_templates',
-          filter: `id=eq.${LOGBOOK_TEMPLATE_DOC_ID}`,
         },
         (payload) => {
           if (cancelled) return;
-          if (payload.eventType === 'DELETE') {
-            setFormTemplate(DEFAULT_LOGBOOK_TEMPLATE);
-          } else if (payload.new) {
-            setFormTemplate(mergeWithDefaultTemplate(mapFormTemplateRow(payload.new)));
+          const rowId =
+            payload.eventType === 'DELETE'
+              ? (payload.old as { id?: string })?.id
+              : (payload.new as { id?: string })?.id;
+          if (rowId === LOGBOOK_TEMPLATE_DOC_ID) {
+            if (payload.eventType === 'DELETE') {
+              setFormTemplate(DEFAULT_LOGBOOK_TEMPLATE);
+            } else if (payload.new) {
+              setFormTemplate(mergeWithDefaultTemplate(mapFormTemplateRow(payload.new)));
+            }
+          } else if (rowId === VERIFICATION_UNLOCKS_DOC_ID) {
+            if (payload.eventType === 'DELETE') {
+              setVerificationUnlocks([]);
+            } else if (payload.new) {
+              setVerificationUnlocks(
+                parseVerificationUnlocks((payload.new as { sections?: unknown }).sections)
+              );
+            }
           }
         }
       );
@@ -1427,5 +1469,6 @@ export function useUnitData() {
     doctorSchedules,
     allReports,
     formTemplate,
+    verificationUnlocks,
   };
 }

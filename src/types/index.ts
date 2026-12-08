@@ -619,3 +619,19 @@ export interface LogbookFormTemplate {
   updatedByName?: string;
   updatedAt?: unknown;
 }
+
+export interface VerificationUnlockRule {
+  id: string;
+  scope: 'entry' | 'date_shift';
+  logbookId?: string;
+  date?: string; // YYYY-MM-DD
+  shift?: ShiftType | 'ALL';
+  patientName?: string;
+  nurseName?: string;
+  reason?: string;
+  unlockedBy: string;
+  unlockedByName: string;
+  unlockedAt: string; // ISO timestamp
+  expiresAt: string | null; // ISO timestamp or null if no expiry
+}
+

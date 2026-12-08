@@ -12,6 +12,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Unlock,
   UserPlus,
   Users,
   X,
@@ -48,14 +49,23 @@ import {
   isNurseCreditedOnLogbook,
   isPatientScheduledOnDay,
   isRegularPatient,
+  isVerificationNormalWindowOpen,
   SUBMISSION_WINDOW_WIB,
 } from '../lib/formatters';
+import {
+  findActiveVerificationUnlock,
+  formatUnlockExpiryWibLabel,
+  getActiveVerificationUnlocks,
+  saveVerificationUnlocks,
+  VERIFICATION_UNLOCKS_DOC_ID,
+} from '../lib/verificationUnlocks';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useLiveClock } from '../hooks/useLiveClock';
 import { ShiftBadge, VerificationBadge } from '../components/ui/StatusBadge';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
 import { QuickAddPatientModal } from '../components/logbook/QuickAddPatientModal';
+import { VerificationUnlockModal } from '../components/logbook/VerificationUnlockModal';
 import { DEFAULT_LOGBOOK_TEMPLATE } from '../lib/logbookTemplate';
 
 const loadWizardModal = () =>
@@ -84,6 +94,7 @@ import type {
   ShiftType,
   StaffDirectoryEntry,
   UserRole,
+  VerificationUnlockRule,
 } from '../types';
 
 interface LogbookPageProps {
@@ -100,6 +111,7 @@ interface LogbookPageProps {
   doctorSchedules: DoctorScheduleEntry[];
   pjShiftAssignments?: PjShiftAssignmentEntry[];
   formTemplate?: LogbookFormTemplate;
+  verificationUnlocks?: VerificationUnlockRule[];
   archiveLoading?: boolean;
   onEnsureMonthLoaded?: (monthKey: string) => Promise<void> | void;
   onEnsureAllArchivesLoaded?: () => Promise<void> | void;
@@ -142,6 +154,7 @@ export function LogbookPage({
   doctorSchedules,
   pjShiftAssignments = [],
   formTemplate,
+  verificationUnlocks = [],
   archiveLoading = false,
   onEnsureMonthLoaded,
   onEnsureAllArchivesLoaded,
@@ -158,6 +171,9 @@ export function LogbookPage({
   // Admin Master states
   const [activeTab, setActiveTab] = useState<'all' | 'verified' | 'categories'>('all');
   const [showTemplateEditor, setShowTemplateEditor] = useState(false);
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [unlockTargetEntry, setUnlockTargetEntry] = useState<LogbookEntry | null>(null);
+  const [revokingUnlockId, setRevokingUnlockId] = useState<string | null>(null);
   const [catName, setCatName] = useState('');
   const [catCode, setCatCode] = useState('');
   const [catDesc, setCatDesc] = useState('');
@@ -203,6 +219,10 @@ export function LogbookPage({
   const deleteTarget = useMemo(
     () => (deleteTargetId ? logbooks.find((lb) => lb.id === deleteTargetId) || null : null),
     [logbooks, deleteTargetId]
+  );
+  const activeUnlockRules = useMemo(
+    () => getActiveVerificationUnlocks(verificationUnlocks, nowMs),
+    [verificationUnlocks, nowMs]
   );
 
   // Doctor overrides (automatically seeded from Administrator doctor_schedules per date+shift)
@@ -1369,6 +1389,24 @@ export function LogbookPage({
     }
   };
 
+  const handleQuickRevokeUnlock = async (ruleId: string) => {
+    if (!isAdminMaster || !userProfile || revokingUnlockId) return;
+    setRevokingUnlockId(ruleId);
+    try {
+      const nextRules = activeUnlockRules.filter((r) => r.id !== ruleId);
+      await saveVerificationUnlocks(nextRules, {
+        uid: userProfile.uid,
+        fullName: userProfile.fullName || 'Administrator',
+      });
+      showToast('Akses verifikasi susulan ditutup kembali.', 'info');
+    } catch (err) {
+      showToast('Gagal menutup akses verifikasi.', 'error');
+      handleDbError(err, OperationType.WRITE, `form_templates/${VERIFICATION_UNLOCKS_DOC_ID}`);
+    } finally {
+      setRevokingUnlockId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Top Workspace Header */}
@@ -1400,6 +1438,22 @@ export function LogbookPage({
 
         {isAdminMaster ? (
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setUnlockTargetEntry(null);
+                setShowUnlockModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Unlock className="h-3.5 w-3.5 text-amber-700" />
+              Buka Verifikasi
+              {activeUnlockRules.length > 0 && (
+                <span className="ml-0.5 rounded bg-amber-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-950 tabular-nums">
+                  {activeUnlockRules.length}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setShowTemplateEditor(true)}
@@ -2518,6 +2572,19 @@ export function LogbookPage({
                         const canDelete =
                           isAdminMaster ||
                           (isOwner && item.verificationStatus === 'Draft');
+                        const isPendingOrRevision =
+                          item.verificationStatus === 'Pending' ||
+                          item.verificationStatus === 'Revision';
+                        const activeRowUnlock =
+                          isAdminMaster && isPendingOrRevision
+                            ? findActiveVerificationUnlock(item, activeUnlockRules, nowMs)
+                            : null;
+                        const normalWindowOpen =
+                          isAdminMaster && isPendingOrRevision
+                            ? isVerificationNormalWindowOpen(item.date, item.shift, nowMs)
+                            : true;
+                        const showAdminUnlockAction =
+                          isAdminMaster && isPendingOrRevision && (!normalWindowOpen || Boolean(activeRowUnlock));
 
                         return (
                           <div key={item.id} className="p-3.5 space-y-2.5 text-xs">
@@ -2581,7 +2648,16 @@ export function LogbookPage({
                               )}
                             </div>
 
-                            <div className="flex items-center justify-end gap-2 pt-0.5">
+                            {activeRowUnlock && (
+                              <div className="flex items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                                <Unlock className="h-3 w-3 text-amber-700 shrink-0" />
+                                <span className="truncate">
+                                  Verifikasi Dibuka Admin ({formatUnlockExpiryWibLabel(activeRowUnlock.expiresAt)})
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
                               <button
                                 type="button"
                                 onClick={() => setDetailEntryId(item.id)}
@@ -2590,6 +2666,38 @@ export function LogbookPage({
                                 <Eye className="h-3.5 w-3.5" />
                                 Detail
                               </button>
+                              {showAdminUnlockAction && (
+                                activeRowUnlock ? (
+                                  <button
+                                    type="button"
+                                    disabled={revokingUnlockId === activeRowUnlock.id}
+                                    onClick={() => {
+                                      if (activeRowUnlock.scope === 'entry') {
+                                        void handleQuickRevokeUnlock(activeRowUnlock.id);
+                                      } else {
+                                        setUnlockTargetEntry(item);
+                                        setShowUnlockModal(true);
+                                      }
+                                    }}
+                                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                                  >
+                                    <Lock className="h-3.5 w-3.5 text-amber-700" />
+                                    {activeRowUnlock.scope === 'entry' ? 'Tutup Akses' : 'Kelola Akses'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUnlockTargetEntry(item);
+                                      setShowUnlockModal(true);
+                                    }}
+                                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                                  >
+                                    <Unlock className="h-3.5 w-3.5 text-amber-700" />
+                                    Buka Verifikasi
+                                  </button>
+                                )
+                              )}
                               {canNurseEdit && (
                                 <button
                                   type="button"
@@ -2656,6 +2764,21 @@ export function LogbookPage({
                             const canDelete =
                               isAdminMaster ||
                               (isOwner && item.verificationStatus === 'Draft');
+                            const isPendingOrRevision =
+                              item.verificationStatus === 'Pending' ||
+                              item.verificationStatus === 'Revision';
+                            const activeRowUnlock =
+                              isAdminMaster && isPendingOrRevision
+                                ? findActiveVerificationUnlock(item, activeUnlockRules, nowMs)
+                                : null;
+                            const normalWindowOpen =
+                              isAdminMaster && isPendingOrRevision
+                                ? isVerificationNormalWindowOpen(item.date, item.shift, nowMs)
+                                : true;
+                            const showAdminUnlockAction =
+                              isAdminMaster &&
+                              isPendingOrRevision &&
+                              (!normalWindowOpen || Boolean(activeRowUnlock));
 
                             return (
                               <tr key={item.id} className="hover:bg-slate-50/80">
@@ -2714,6 +2837,12 @@ export function LogbookPage({
                                       Ke: {item.targetVerifierName}
                                     </div>
                                   )}
+                                  {activeRowUnlock && (
+                                    <div className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                      <Unlock className="h-2.5 w-2.5 shrink-0" />
+                                      Dibuka Admin ({formatUnlockExpiryWibLabel(activeRowUnlock.expiresAt)})
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-1">
@@ -2725,6 +2854,44 @@ export function LogbookPage({
                                     >
                                       <Eye className="h-4 w-4" />
                                     </button>
+                                    {showAdminUnlockAction && (
+                                      activeRowUnlock ? (
+                                        <button
+                                          type="button"
+                                          disabled={revokingUnlockId === activeRowUnlock.id}
+                                          onClick={() => {
+                                            if (activeRowUnlock.scope === 'entry') {
+                                              void handleQuickRevokeUnlock(activeRowUnlock.id);
+                                            } else {
+                                              setUnlockTargetEntry(item);
+                                              setShowUnlockModal(true);
+                                            }
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+                                          title={
+                                            activeRowUnlock.scope === 'entry'
+                                              ? 'Tutup akses verifikasi untuk logbook ini'
+                                              : 'Kelola pembukaan verifikasi tanggal/shift ini'
+                                          }
+                                        >
+                                          <Lock className="h-3 w-3 text-amber-700" />
+                                          {activeRowUnlock.scope === 'entry' ? 'Tutup Akses' : 'Kelola Akses'}
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setUnlockTargetEntry(item);
+                                            setShowUnlockModal(true);
+                                          }}
+                                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                                          title="Buka akses verifikasi agar verifikator dapat memvalidasi logbook terlewat ini"
+                                        >
+                                          <Unlock className="h-3 w-3 text-amber-700" />
+                                          Buka Verifikasi
+                                        </button>
+                                      )
+                                    )}
                                     {canNurseEdit && (
                                       <button
                                         type="button"
@@ -2803,6 +2970,7 @@ export function LogbookPage({
             staffDirectory={staffDirectory}
             pjShiftAssignments={pjShiftAssignments}
             formTemplate={formTemplate}
+            verificationUnlocks={verificationUnlocks}
             onClose={() => {
               setShowWizardModal(false);
               setEditingEntryId(null);
@@ -2862,6 +3030,25 @@ export function LogbookPage({
             onClose={() => setShowTemplateEditor(false)}
           />
         </Suspense>
+      )}
+
+      {/* Master Logbook Verification Unlock Modal */}
+      {isAdminMaster && showUnlockModal && (
+        <VerificationUnlockModal
+          logbooks={logbooks}
+          unlockRules={verificationUnlocks}
+          defaultDate={dateFilter || todayDate}
+          defaultShift={
+            shiftFilter === 'Pagi' || shiftFilter === 'Siang' || shiftFilter === 'Malam'
+              ? shiftFilter
+              : 'ALL'
+          }
+          targetEntry={unlockTargetEntry}
+          onClose={() => {
+            setShowUnlockModal(false);
+            setUnlockTargetEntry(null);
+          }}
+        />
       )}
 
       {/* Confirm Delete Modal */}

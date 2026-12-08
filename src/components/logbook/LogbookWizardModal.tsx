@@ -24,6 +24,7 @@ import {
   Sun,
   Sunset,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import { evaluateClinicalAlerts } from '../../lib/clinicalAlerts';
@@ -89,6 +90,7 @@ import type {
   TtvSubFieldsConfig,
   TtvValue,
   VascularAccessType,
+  VerificationUnlockRule,
   WizardCustomPointResponse,
 } from '../../types';
 
@@ -133,6 +135,7 @@ interface LogbookWizardModalProps {
   staffDirectory: StaffDirectoryEntry[];
   pjShiftAssignments?: PjShiftAssignmentEntry[];
   formTemplate?: LogbookFormTemplate;
+  verificationUnlocks?: VerificationUnlockRule[];
   verifierReview?: {
     canEdit: boolean;
     note: string;
@@ -672,6 +675,7 @@ export function LogbookWizardModal({
   staffDirectory,
   pjShiftAssignments = [],
   formTemplate,
+  verificationUnlocks = [],
   verifierReview,
   onClose,
   onSaved,
@@ -2879,7 +2883,12 @@ export function LogbookWizardModal({
         return 'error';
       }
       if (currentEntry) {
-        const verAccess = getLogbookVerificationAccess(currentEntry, userProfile, Date.now());
+        const verAccess = getLogbookVerificationAccess(
+          currentEntry,
+          userProfile,
+          Date.now(),
+          verificationUnlocks
+        );
         if (!verAccess.allowed) {
           setErrorMsg(
             verAccess.reason ||
@@ -6588,10 +6597,17 @@ export function LogbookWizardModal({
                   const verAccess = getLogbookVerificationAccess(
                     editingEntry!,
                     userProfile,
-                    nowMs
+                    nowMs,
+                    verificationUnlocks
                   );
                   return (
                     <>
+                      {verAccess.allowed && verAccess.unlockedByOverride && (
+                        <span className="inline-flex w-full sm:w-auto items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                          <Unlock className="h-3 w-3 shrink-0 text-amber-700" />
+                          {verAccess.windowLabel}
+                        </span>
+                      )}
                       {!verAccess.allowed && verAccess.reason && (
                         <span className="w-full sm:w-auto text-[11px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
                           {verAccess.reason}
@@ -6651,7 +6667,12 @@ export function LogbookWizardModal({
             ) : isVerifierEdit ? (
               (() => {
                 const verAccess = editingEntry
-                  ? getLogbookVerificationAccess(editingEntry, userProfile, nowMs)
+                  ? getLogbookVerificationAccess(
+                      editingEntry,
+                      userProfile,
+                      nowMs,
+                      verificationUnlocks
+                    )
                   : { allowed: false, reason: 'Data logbook tidak ditemukan.' };
                 return (
                   <>

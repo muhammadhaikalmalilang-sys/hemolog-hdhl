@@ -1,4 +1,13 @@
-import type { LogbookEntry, ShiftType, VerificationStatus } from '../types';
+import {
+  findActiveVerificationUnlock,
+  formatUnlockExpiryWibLabel,
+} from './verificationUnlocks';
+import type {
+  LogbookEntry,
+  ShiftType,
+  VerificationStatus,
+  VerificationUnlockRule,
+} from '../types';
 
 export interface WibDateTimeSnapshot {
   dateStr: string;
@@ -440,12 +449,28 @@ export interface LogbookVerificationAccess {
   allowed: boolean;
   windowLabel: string;
   reason: string | null;
+  unlockedByOverride?: boolean;
+  unlockRule?: VerificationUnlockRule | null;
+}
+
+export function isVerificationNormalWindowOpen(
+  entryDate: string,
+  shift: ShiftType,
+  nowMs: number = Date.now()
+): boolean {
+  const wib = getWibDateAndMinutes(nowMs);
+  if (shift === 'Malam') {
+    return entryDate === wib.dateStr;
+  }
+  const win = VERIFICATION_WINDOW_WIB[shift];
+  return entryDate === wib.dateStr && wib.minutes >= win.startMin && wib.minutes < win.endMin;
 }
 
 export function getLogbookVerificationAccess(
-  entry: { date: string; shift: ShiftType; nurseId?: string },
+  entry: { id?: string; date: string; shift: ShiftType; nurseId?: string },
   verifierUser: { uid: string; role: string } | null | undefined,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  unlockRules: VerificationUnlockRule[] = []
 ): LogbookVerificationAccess {
   if (!verifierUser) {
     return { allowed: false, windowLabel: '-', reason: 'Sesi pengguna tidak ditemukan.' };
@@ -477,25 +502,45 @@ export function getLogbookVerificationAccess(
   }
 
   const wib = getWibDateAndMinutes(nowMs);
-  if (entry.shift === 'Malam') {
-    const isToday = entry.date === wib.dateStr;
+  const normalWindowLabel =
+    entry.shift === 'Malam' ? '21.00 – 07.00 WIB' : VERIFICATION_WINDOW_WIB[entry.shift].label;
+
+  if (isVerificationNormalWindowOpen(entry.date, entry.shift, nowMs)) {
     return {
-      allowed: isToday,
-      windowLabel: '21.00 – 07.00 WIB',
-      reason: isToday
-        ? null
-        : `Verifikasi logbook hanya dapat dilakukan pada tanggal berjalan (${formatDateId(wib.dateStr)}).`,
+      allowed: true,
+      windowLabel: normalWindowLabel,
+      reason: null,
+      unlockedByOverride: false,
+      unlockRule: null,
+    };
+  }
+
+  const activeUnlock = findActiveVerificationUnlock(entry, unlockRules, nowMs);
+  if (activeUnlock) {
+    const expiryLabel = formatUnlockExpiryWibLabel(activeUnlock.expiresAt);
+    return {
+      allowed: true,
+      windowLabel:
+        activeUnlock.expiresAt === null
+          ? 'Dibuka Admin (Tanpa Batas)'
+          : `Dibuka Admin s/d ${expiryLabel}`,
+      reason: null,
+      unlockedByOverride: true,
+      unlockRule: activeUnlock,
+    };
+  }
+
+  if (entry.shift === 'Malam') {
+    return {
+      allowed: false,
+      windowLabel: normalWindowLabel,
+      reason: `Verifikasi logbook hanya dapat dilakukan pada tanggal berjalan (${formatDateId(wib.dateStr)}).`,
+      unlockedByOverride: false,
+      unlockRule: null,
     };
   }
 
   const win = VERIFICATION_WINDOW_WIB[entry.shift];
-  const withinWindow =
-    entry.date === wib.dateStr && wib.minutes >= win.startMin && wib.minutes < win.endMin;
-
-  if (withinWindow) {
-    return { allowed: true, windowLabel: win.label, reason: null };
-  }
-
   const startLabel = entry.shift === 'Pagi' ? '07.00 WIB' : '12.00 WIB';
   const closeLabel = entry.shift === 'Pagi' ? '18.00 WIB' : '23.00 WIB';
   let reason: string;
@@ -507,7 +552,13 @@ export function getLogbookVerificationAccess(
     reason = `Batas waktu verifikasi Shift ${entry.shift} (${win.label}, ditutup tepat pukul ${closeLabel}) telah berakhir (sekarang ${wib.timeLabel}).`;
   }
 
-  return { allowed: false, windowLabel: win.label, reason };
+  return {
+    allowed: false,
+    windowLabel: win.label,
+    reason,
+    unlockedByOverride: false,
+    unlockRule: null,
+  };
 }
 
 export function exportToCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
