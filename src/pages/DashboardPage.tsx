@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
+  ClipboardList,
   Cpu,
   Database,
   FileCheck2,
@@ -20,6 +21,7 @@ import {
   formatMonthLabel,
   getCitoAssistantInfo,
   getDayNameId,
+  getLogbookTreatmentClassification,
   isLogbookAssignedToVerifier,
   isNurseCreditedOnLogbook,
   isPatientScheduledOnDay,
@@ -145,6 +147,67 @@ export function DashboardPage({
     () => logbooks.filter((l) => l.monthKey === selectedMonthKey),
     [logbooks, selectedMonthKey]
   );
+
+  const patientMap = useMemo(() => {
+    const map = new Map<string, Patient>();
+    for (const p of patients) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [patients]);
+
+  const treatmentBreakdown = useMemo(() => {
+    let rawatJalan = 0;
+    let rawatJalanApproved = 0;
+    let rawatInap = 0;
+    let rawatInapApproved = 0;
+    let cito = 0;
+    let citoApproved = 0;
+    let citoRajal = 0;
+    let citoRanap = 0;
+
+    for (const item of monthlyAllUnit) {
+      const pat = patientMap.get(item.patientId);
+      const { serviceStatus, isCito } = getLogbookTreatmentClassification(item, pat);
+      const isApproved = item.verificationStatus === 'Approved';
+
+      if (serviceStatus === 'Rawat Inap') {
+        rawatInap += 1;
+        if (isApproved) rawatInapApproved += 1;
+      } else {
+        rawatJalan += 1;
+        if (isApproved) rawatJalanApproved += 1;
+      }
+
+      if (isCito) {
+        cito += 1;
+        if (isApproved) citoApproved += 1;
+        if (serviceStatus === 'Rawat Inap') citoRanap += 1;
+        else citoRajal += 1;
+      }
+    }
+
+    const total = monthlyAllUnit.length;
+    const approvedTotal = monthlyApprovedUnit.length;
+    const formatShare = (part: number) =>
+      total > 0 ? `${Math.round((part / total) * 100)}%` : '0%';
+
+    return {
+      total,
+      approvedTotal,
+      rawatJalan,
+      rawatJalanApproved,
+      rawatJalanPct: formatShare(rawatJalan),
+      rawatInap,
+      rawatInapApproved,
+      rawatInapPct: formatShare(rawatInap),
+      cito,
+      citoApproved,
+      citoRajal,
+      citoRanap,
+      citoPct: formatShare(cito),
+    };
+  }, [monthlyAllUnit, monthlyApprovedUnit.length, patientMap]);
 
   const pendingCount = useMemo(
     () =>
@@ -604,6 +667,83 @@ export function DashboardPage({
           </div>
         </div>
       )}
+
+      {/* Detail Treatmen: Total Logbook Pasien (Rawat Jalan, Rawat Inap, CITO) */}
+      <div className="rounded-xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs space-y-3.5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-[#0B5A8E] shrink-0" />
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Detail Treatmen ({selectedMonthName} {selectedYear})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Total logbook pasien berdasarkan jenis layanan dan urgensi CITO
+              </p>
+            </div>
+          </div>
+
+          <div className="font-mono text-xs text-slate-600 tabular-nums">
+            Total Logbook:{' '}
+            <strong className="text-slate-900">{treatmentBreakdown.total}</strong>
+            {treatmentBreakdown.total > 0 && (
+              <span className="text-slate-400">
+                {' '}
+                · {treatmentBreakdown.approvedTotal} terverifikasi
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-sky-200/80 bg-sky-50/45 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">Rawat Jalan</span>
+              <span className="font-mono text-[11px] font-semibold text-[#0B5A8E] tabular-nums">
+                {treatmentBreakdown.rawatJalanPct}
+              </span>
+            </div>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-[#0B5A8E] tabular-nums">
+              {treatmentBreakdown.rawatJalan}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {treatmentBreakdown.rawatJalanApproved} terverifikasi · pasien poli/reguler
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/45 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">Rawat Inap</span>
+              <span className="font-mono text-[11px] font-semibold text-indigo-700 tabular-nums">
+                {treatmentBreakdown.rawatInapPct}
+              </span>
+            </div>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-indigo-700 tabular-nums">
+              {treatmentBreakdown.rawatInap}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {treatmentBreakdown.rawatInapApproved} terverifikasi · bangsal/ICU/IGD
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-rose-200/80 bg-rose-50/45 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-700">CITO</span>
+              <span className="font-mono text-[11px] font-semibold text-rose-600 tabular-nums">
+                {treatmentBreakdown.citoPct}
+              </span>
+            </div>
+            <p className="mt-1.5 font-mono text-2xl font-bold text-rose-600 tabular-nums">
+              {treatmentBreakdown.cito}
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+              {treatmentBreakdown.cito > 0
+                ? `${treatmentBreakdown.citoApproved} terverifikasi · ${treatmentBreakdown.citoRajal} Rajal, ${treatmentBreakdown.citoRanap} Ranap`
+                : '0 terverifikasi · tindakan darurat/on-call'}
+            </p>
+          </div>
+        </div>
+      </div>
 
       {/* 12-Month Dialysis Chart with Focused Month */}
       <DialysisChart

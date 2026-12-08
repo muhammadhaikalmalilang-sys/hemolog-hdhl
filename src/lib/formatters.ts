@@ -4,6 +4,7 @@ import {
 } from './verificationUnlocks';
 import type {
   LogbookEntry,
+  Patient,
   ShiftType,
   VerificationStatus,
   VerificationUnlockRule,
@@ -727,4 +728,28 @@ export function formatLogbookNurseTeamLabel(
   if (!assistant) return entry.nurseName || '-';
   return `${entry.nurseName || '-'} + ${assistant.name} (Tim CITO)`;
 }
+
+export function getLogbookTreatmentClassification(
+  entry: Pick<LogbookEntry, 'patientName' | 'actionCategory' | 'wizardDetails'>,
+  patient?: Pick<Patient, 'notes' | 'routineSchedule'> | null
+): { serviceStatus: 'Rawat Jalan' | 'Rawat Inap'; isCito: boolean } {
+  const sec3 = entry.wizardDetails?.section3;
+  const isInpatient =
+    sec3?.serviceStatus === 'Rawat Inap' ||
+    (sec3?.serviceStatus !== 'Rawat Jalan' &&
+      (/icu|bangsal|ranap|rawat inap/i.test(entry.patientName || '') ||
+        /rawat inap|cito/i.test(entry.actionCategory || '') ||
+        /rawat inap/i.test(patient?.notes || '')));
+
+  const isCito =
+    sec3?.citoStatus === 'Ya' ||
+    /cito|emergen|icu|igd/i.test(entry.actionCategory || '') ||
+    (sec3?.citoStatus !== 'Tidak' && /cito/i.test(patient?.routineSchedule || ''));
+
+  return {
+    serviceStatus: isInpatient ? 'Rawat Inap' : 'Rawat Jalan',
+    isCito,
+  };
+}
+
 
