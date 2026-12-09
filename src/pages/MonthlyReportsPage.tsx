@@ -12,21 +12,27 @@ import {
   Printer,
   ShieldCheck,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { handleDbError, OperationType } from '../lib/supabase';
 import { toReportRow, updateRowByColumn, upsertRow } from '../lib/db';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useLiveClock } from '../hooks/useLiveClock';
-import { useF4OnePagePrint } from '../hooks/useF4OnePagePrint';
+import { sanitizePdfFilename, useF4OnePagePrint } from '../hooks/useF4OnePagePrint';
 import {
-  MONTH_NAMES_ID,
+  exportAllStaffMonthlyPdf,
+  exportSingleStaffMonthlyPdf,
+  type MonthlyPdfStaffPayload,
+} from '../lib/monthlyPdfExport';
+import {
   clampString,
   formatDateId,
-  formatMonthLabel,
   getCitoAssistantInfo,
-  getDaysInMonth,
+  getDefaultPayrollMonthKey,
+  getMonthlyReportPeriod,
   isNurseCreditedOnLogbook,
+  type MonthlyPeriodMode,
 } from '../lib/formatters';
 import { exportMonthlyMatrixExcel, exportMonthlyRecapExcel } from '../lib/excelExport';
 import { LogbookDetailModal } from '../components/logbook/LogbookDetailModal';
@@ -226,25 +232,474 @@ function formatSignatureRoleTitle(role?: UserRole | string): string {
   }
 }
 
-function formatMonthSlash(monthKey: string): { label: string; upperLabel: string } {
-  const [year, month] = monthKey.split('-');
-  const idx = Number(month) - 1;
-  if (idx >= 0 && idx < 12) {
-    const name = MONTH_NAMES_ID[idx];
-    return {
-      label: `${name} / ${year}`,
-      upperLabel: `${name.toUpperCase()} / ${year}`,
-    };
-  }
-  return { label: monthKey, upperLabel: monthKey.toUpperCase() };
-}
-
 interface NurseOption {
   uid: string;
   fullName: string;
   nip: string;
   role: UserRole | string;
   verifiedCount: number;
+}
+
+interface ComputedNurseMonthlyData {
+  verifiedLogs: LogbookEntry[];
+  pendingOrRevisionCount: number;
+  logsByDate: Map<string, LogbookEntry[]>;
+  vascularLogsByDate: Map<string, LogbookEntry[]>;
+  crossNurseVascularLogs: LogbookEntry[];
+  activeWorkDays: number;
+  shiftCounts: { pagi: number; siang: number; malam: number };
+  matrixData: {
+    rowResults: Map<
+      string,
+      {
+        dailyValues: number[];
+        total: number;
+        pct: number;
+        keterangan: string;
+      }
+    >;
+    dailyGrandTotals: number[];
+    grandTotal: number;
+    maxGrandTotal: number;
+    grandPct: number;
+  };
+  customMonthlyRows: MonthlyCustomMetricRow[];
+}
+
+function resolveMonthlyReportForNurse(
+  reports: ReportEntry[],
+  monthKey: string,
+  nurseUid: string,
+  periodMode: MonthlyPeriodMode,
+  reportIdPrefix: 'monthly' | 'monthly_cutoff23'
+): ReportEntry | null {
+  if (!nurseUid) return null;
+  const deterministicId = `${reportIdPrefix}_${monthKey}_${nurseUid}`;
+  return (
+    reports.find((r) => r.id === deterministicId) ||
+    reports.find(
+      (r) =>
+        r.reportType === 'monthly_unit' &&
+        r.monthKey === monthKey &&
+        r.targetNurseId === nurseUid &&
+        (periodMode === 'payroll_23_22'
+          ? r.id.startsWith('monthly_cutoff23_')
+          : !r.id.startsWith('monthly_cutoff23_'))
+    ) ||
+    null
+  );
+}
+
+interface VerifierInfo {
+  name: string;
+  nip: string;
+  requiredRole: 'Kepala Ruang' | 'Koordinator Unit Hemodialisa';
+  roleTitle: string;
+  signerShortLabel: string;
+  unsignedLabel: string;
+  buttonLabel: string;
+  lockedReasonLabel: string;
+}
+
+function resolveVerifierInfo(
+  monthlyReport: ReportEntry | null,
+  targetNurseRole: UserRole | string,
+  staffDirectory: StaffDirectoryEntry[],
+  nipByUid: Map<string, string>
+): VerifierInfo {
+  const isKaruTarget = targetNurseRole === 'Kepala Ruang';
+  const requiredRole: VerifierInfo['requiredRole'] = isKaruTarget
+    ? 'Koordinator Unit Hemodialisa'
+    : 'Kepala Ruang';
+  const roleTitle = isKaruTarget
+    ? 'Koordinator Unit Hemodialisa'
+    : 'Kepala Ruang Hemodialisis';
+  const signerShortLabel = isKaruTarget ? 'Koordinator Unit Hemodialisa' : 'Kepala Ruang';
+  const unsignedLabel = isKaruTarget
+    ? 'Belum disahkan Koordinator Unit'
+    : 'Belum disahkan Kepala Ruang';
+  const buttonLabel = isKaruTarget
+    ? 'Sahkan Digital (Koordinator Unit)'
+    : 'Sahkan Digital (Kepala Ruang)';
+  const lockedReasonLabel = isKaruTarget
+    ? 'Hanya Koordinator Unit Hemodialisa yang dapat mengesahkan Laporan Bulanan Kepala Ruang.'
+    : 'Hanya Kepala Ruang yang dapat mengesahkan Laporan Bulanan.';
+
+  if (monthlyReport?.karuSignedByName) {
+    return {
+      name: monthlyReport.karuSignedByName,
+      nip: (monthlyReport.karuSignedBy && nipByUid.get(monthlyReport.karuSignedBy)) || '-',
+      requiredRole,
+      roleTitle,
+      signerShortLabel,
+      unsignedLabel,
+      buttonLabel,
+      lockedReasonLabel,
+    };
+  }
+  const activeVerifier = staffDirectory.find((s) => s.isActive && s.role === requiredRole);
+  if (activeVerifier) {
+    return {
+      name: activeVerifier.fullName,
+      nip: nipByUid.get(activeVerifier.uid) || '-',
+      requiredRole,
+      roleTitle,
+      signerShortLabel,
+      unsignedLabel,
+      buttonLabel,
+      lockedReasonLabel,
+    };
+  }
+  return {
+    name: roleTitle,
+    nip: '-',
+    requiredRole,
+    roleTitle,
+    signerShortLabel,
+    unsignedLabel,
+    buttonLabel,
+    lockedReasonLabel,
+  };
+}
+
+function computeNurseMonthlyMatrixData({
+  nurseUid,
+  nursePeriodAllLogs,
+  allApprovedPeriodLogs,
+  daysInMonth,
+  monthlySpoSections,
+  resolvedTemplate,
+  staffByNameMap,
+}: {
+  nurseUid: string;
+  nursePeriodAllLogs: LogbookEntry[];
+  allApprovedPeriodLogs: LogbookEntry[];
+  daysInMonth: string[];
+  monthlySpoSections: MonthlySpoSection[];
+  resolvedTemplate: LogbookFormTemplate;
+  staffByNameMap: Map<string, string>;
+}): ComputedNurseMonthlyData {
+  const verifiedLogs = nursePeriodAllLogs
+    .filter((l) => l.verificationStatus === 'Approved')
+    .sort((a, b) => {
+      const dCmp = a.date.localeCompare(b.date);
+      if (dCmp !== 0) return dCmp;
+      return a.startTime.localeCompare(b.startTime);
+    });
+
+  const pendingOrRevisionCount = nursePeriodAllLogs.length - verifiedLogs.length;
+
+  const logsByDate = new Map<string, LogbookEntry[]>();
+  const vascularLogsByDate = new Map<string, LogbookEntry[]>();
+  for (const d of daysInMonth) {
+    logsByDate.set(d, []);
+    vascularLogsByDate.set(d, []);
+  }
+  for (const lb of verifiedLogs) {
+    logsByDate.get(lb.date)?.push(lb);
+  }
+  for (const lb of allApprovedPeriodLogs) {
+    if (!isVascularCreditedForNurse(lb, nurseUid, staffByNameMap)) continue;
+    vascularLogsByDate.get(lb.date)?.push(lb);
+  }
+
+  const crossNurseVascularLogs = allApprovedPeriodLogs
+    .filter(
+      (lb) =>
+        isSpoPointDone(lb, '3.6') &&
+        getVascularPerformerId(lb, staffByNameMap) === nurseUid &&
+        !isNurseCreditedOnLogbook(lb, nurseUid)
+    )
+    .sort((a, b) => {
+      const dCmp = a.date.localeCompare(b.date);
+      if (dCmp !== 0) return dCmp;
+      return a.startTime.localeCompare(b.startTime);
+    });
+
+  let activeWorkDays = 0;
+  for (const d of daysInMonth) {
+    if ((logsByDate.get(d)?.length || 0) > 0) activeWorkDays += 1;
+  }
+
+  const seenShifts = new Set<string>();
+  let pagi = 0;
+  let siang = 0;
+  let malam = 0;
+  for (const lb of verifiedLogs) {
+    const key = `${lb.date}__${lb.shift}`;
+    if (seenShifts.has(key)) continue;
+    seenShifts.add(key);
+    if (lb.shift === 'Pagi') pagi += 1;
+    else if (lb.shift === 'Siang') siang += 1;
+    else if (lb.shift === 'Malam') malam += 1;
+  }
+
+  const rowResults = new Map<
+    string,
+    {
+      dailyValues: number[];
+      total: number;
+      pct: number;
+      keterangan: string;
+    }
+  >();
+  const dailyGrandTotals = new Array<number>(daysInMonth.length).fill(0);
+  let vascularTotalCount = 0;
+
+  for (const section of monthlySpoSections) {
+    for (const item of section.items) {
+      const dailyValues = daysInMonth.map((dateStr, dayIdx) => {
+        let val = 0;
+        if (item.id === '3.6') {
+          const vascDayLogs = vascularLogsByDate.get(dateStr) || [];
+          val = new Set(vascDayLogs.map((entry) => entry.patientId || entry.id)).size;
+        } else {
+          const dayLogs = logsByDate.get(dateStr) || [];
+          if (dayLogs.length === 0) return 0;
+
+          if (section.maxMode === 'daily_cap_1') {
+            val = dayLogs.some((entry) => isSpoPointDone(entry, item.id)) ? 1 : 0;
+          } else {
+            val = dayLogs.filter((entry) => isSpoPointDone(entry, item.id)).length;
+          }
+        }
+        dailyGrandTotals[dayIdx] += val;
+        return val;
+      });
+
+      const total = dailyValues.reduce((acc, v) => acc + v, 0);
+      let pct = 0;
+      let keterangan = '-';
+
+      if (item.id === '3.6') {
+        vascularTotalCount = total;
+        if (total === 0) {
+          pct = 0;
+          keterangan = '-';
+        } else if (verifiedLogs.length === 0) {
+          pct = 100;
+          keterangan = `${total} Pasien`;
+        } else if (total >= verifiedLogs.length) {
+          pct = 100;
+          keterangan = total > verifiedLogs.length ? `${total} Pasien` : 'Lengkap';
+        } else {
+          pct = Math.round((total / verifiedLogs.length) * 100);
+          keterangan = `${total}/${verifiedLogs.length}`;
+        }
+      } else {
+        const denom = section.maxMode === 'daily_cap_1' ? activeWorkDays : verifiedLogs.length;
+        pct = denom > 0 ? Math.min(100, Math.round((total / denom) * 100)) : 0;
+        keterangan = total === 0 ? '-' : pct >= 100 ? 'Lengkap' : `${total}/${denom}`;
+      }
+
+      rowResults.set(item.id, { dailyValues, total, pct, keterangan });
+    }
+  }
+
+  let maxGrandTotal = 0;
+  for (const section of monthlySpoSections) {
+    for (const item of section.items) {
+      if (item.id === '3.6') {
+        maxGrandTotal += Math.max(verifiedLogs.length, vascularTotalCount);
+      } else if (section.maxMode === 'daily_cap_1') {
+        maxGrandTotal += activeWorkDays;
+      } else {
+        maxGrandTotal += verifiedLogs.length;
+      }
+    }
+  }
+
+  const grandTotal = dailyGrandTotals.reduce((acc, v) => acc + v, 0);
+  const grandPct =
+    maxGrandTotal > 0 ? Math.min(100, Math.round((grandTotal / maxGrandTotal) * 100)) : 0;
+
+  const customMonthlyRows: MonthlyCustomMetricRow[] = [];
+  const visibleSectionSet = new Set(
+    resolvedTemplate.sections.filter((s) => s.visible !== false).map((s) => s.num)
+  );
+
+  const buildFieldRow = (
+    responseKey: string,
+    no: string,
+    category: string,
+    fld: CustomLogbookField
+  ): MonthlyCustomMetricRow => {
+    const allNums: number[] = [];
+    let filledCount = 0;
+    let latestStr = '';
+    const dailyDisplay: string[] = [];
+    const dailyTitles: string[] = [];
+
+    for (const dateStr of daysInMonth) {
+      const dayLogs = logsByDate.get(dateStr) || [];
+      const dayNums: number[] = [];
+      const dayRawStrings: string[] = [];
+
+      for (const lb of dayLogs) {
+        const val = lb.wizardDetails?.customResponses?.[responseKey]?.fields?.[fld.id];
+        if (val === undefined || val === null || val === false) continue;
+        if (typeof val === 'string' && !val.trim()) continue;
+
+        filledCount += 1;
+        const displayVal = val === true ? 'Ya' : String(val).trim();
+        dayRawStrings.push(`${lb.patientName}: ${displayVal}`);
+        latestStr = displayVal;
+
+        if (fld.type === 'number') {
+          const parsed =
+            typeof val === 'number' ? val : Number(String(val).replace(',', '.'));
+          if (!Number.isNaN(parsed)) {
+            dayNums.push(parsed);
+            allNums.push(parsed);
+          }
+        }
+      }
+
+      if (dayRawStrings.length === 0) {
+        dailyDisplay.push('');
+        dailyTitles.push('');
+      } else if (
+        fld.type === 'number' &&
+        fld.monthlyAggregation === 'sum' &&
+        dayNums.length > 0
+      ) {
+        const sum = dayNums.reduce((a, b) => a + b, 0);
+        dailyDisplay.push(Number.isInteger(sum) ? String(sum) : sum.toFixed(1));
+        dailyTitles.push(dayRawStrings.join(' | '));
+      } else if (
+        fld.type === 'number' &&
+        fld.monthlyAggregation === 'average' &&
+        dayNums.length > 0
+      ) {
+        const avg = dayNums.reduce((a, b) => a + b, 0) / dayNums.length;
+        dailyDisplay.push(Number.isInteger(avg) ? String(avg) : avg.toFixed(1));
+        dailyTitles.push(dayRawStrings.join(' | '));
+      } else {
+        dailyDisplay.push(String(dayRawStrings.length));
+        dailyTitles.push(dayRawStrings.join(' | '));
+      }
+    }
+
+    const pct =
+      verifiedLogs.length > 0
+        ? Math.min(100, Math.round((filledCount / verifiedLogs.length) * 100))
+        : 0;
+    let totalDisplay = String(filledCount);
+    let keterangan = filledCount > 0 ? `${filledCount}/${verifiedLogs.length}` : '-';
+
+    if (fld.type === 'number' && fld.monthlyAggregation === 'sum') {
+      const sum = allNums.reduce((a, b) => a + b, 0);
+      totalDisplay =
+        allNums.length > 0 ? (Number.isInteger(sum) ? String(sum) : sum.toFixed(1)) : '0';
+      keterangan =
+        allNums.length > 0
+          ? `Total${fld.unit ? ` (${fld.unit})` : ''} · ${filledCount}x`
+          : '-';
+    } else if (fld.type === 'number' && fld.monthlyAggregation === 'average') {
+      const avg = allNums.length > 0 ? allNums.reduce((a, b) => a + b, 0) / allNums.length : 0;
+      totalDisplay =
+        allNums.length > 0 ? (Number.isInteger(avg) ? String(avg) : avg.toFixed(1)) : '-';
+      keterangan =
+        allNums.length > 0
+          ? `Rata-rata${fld.unit ? ` (${fld.unit})` : ''} · ${filledCount}x`
+          : '-';
+    } else if (fld.monthlyAggregation === 'latest') {
+      totalDisplay = String(filledCount);
+      keterangan = latestStr
+        ? `${latestStr.slice(0, 32)}${fld.unit ? ` ${fld.unit}` : ''}`
+        : '-';
+    }
+
+    return {
+      key: `${responseKey}__${fld.id}`,
+      no,
+      category,
+      description: `${fld.label}${fld.unit ? ` (${fld.unit})` : ''}`,
+      standard: `Kolom Tambahan · ${fld.type.toUpperCase()}`,
+      dailyDisplay,
+      dailyTitles,
+      totalDisplay,
+      pctDisplay: `${pct}%`,
+      keterangan,
+    };
+  };
+
+  for (const pt of resolvedTemplate.points) {
+    if (pt.visible === false || !visibleSectionSet.has(pt.step)) continue;
+
+    if (pt.enableTtv && pt.includeTtvInMonthly !== false) {
+      let filledCount = 0;
+      let latestSummary = '';
+      const dailyDisplay: string[] = [];
+      const dailyTitles: string[] = [];
+
+      for (const dateStr of daysInMonth) {
+        const dayLogs = logsByDate.get(dateStr) || [];
+        const summaries: string[] = [];
+        for (const lb of dayLogs) {
+          const ttv = lb.wizardDetails?.customResponses?.[pt.id]?.ttv;
+          if (hasAnyTtvValue(ttv, pt.ttvConfig)) {
+            const s = formatTtvSummary(ttv, pt.ttvConfig);
+            filledCount += 1;
+            latestSummary = s;
+            summaries.push(`${lb.patientName}: ${s}`);
+          }
+        }
+        dailyDisplay.push(summaries.length > 0 ? String(summaries.length) : '');
+        dailyTitles.push(summaries.join(' | '));
+      }
+
+      const pct =
+        verifiedLogs.length > 0
+          ? Math.min(100, Math.round((filledCount / verifiedLogs.length) * 100))
+          : 0;
+      customMonthlyRows.push({
+        key: `${pt.id}__ttv`,
+        no: `${pt.id}`,
+        category: `${pt.category} (TTV)`,
+        description: `Penginputan TTV Poin ${pt.id}`,
+        standard: 'TD · Nadi · RR · Suhu · SpO₂',
+        dailyDisplay,
+        dailyTitles,
+        totalDisplay: String(filledCount),
+        pctDisplay: `${pct}%`,
+        keterangan:
+          latestSummary ||
+          (filledCount > 0 ? `${filledCount}/${verifiedLogs.length}` : '-'),
+      });
+    }
+
+    for (const fld of pt.customFields || []) {
+      if (fld.includeInMonthlyReport === false) continue;
+      customMonthlyRows.push(buildFieldRow(pt.id, pt.id, pt.category, fld));
+    }
+  }
+
+  if (visibleSectionSet.has(7)) {
+    const sec7Fields = resolvedTemplate.sectionCustomFields?.['7'] || [];
+    for (const fld of sec7Fields) {
+      if (fld.includeInMonthlyReport === false) continue;
+      customMonthlyRows.push(buildFieldRow('__sec7', '7.K', 'Bagian VII Tambahan', fld));
+    }
+  }
+
+  return {
+    verifiedLogs,
+    pendingOrRevisionCount,
+    logsByDate,
+    vascularLogsByDate,
+    crossNurseVascularLogs,
+    activeWorkDays,
+    shiftCounts: { pagi, siang, malam },
+    matrixData: {
+      rowResults,
+      dailyGrandTotals,
+      grandTotal,
+      maxGrandTotal,
+      grandPct,
+    },
+    customMonthlyRows,
+  };
 }
 
 function formatSignatureTimestamp(ts: unknown): string {
@@ -321,37 +776,56 @@ export function MonthlyReportsPage({
   );
 
   const sheetRef = useRef<HTMLDivElement>(null);
-  const { currentMonthKey: liveMonthKey } = useLiveClock();
-  const [trackedMonthKey, setTrackedMonthKey] = useState(liveMonthKey);
-  const [monthKey, setMonthKey] = useState(liveMonthKey);
-  const printDocumentTitle = `Lap Bulanan-${monthKey}`;
+  const { todayDate: liveTodayDate, currentMonthKey: liveMonthKey } = useLiveClock();
+  const [periodMode, setPeriodMode] = useState<MonthlyPeriodMode>('payroll_23_22');
+  const livePayrollMonthKey = useMemo(
+    () => getDefaultPayrollMonthKey(liveTodayDate),
+    [liveTodayDate]
+  );
+  const activeClockMonthKey =
+    periodMode === 'payroll_23_22' ? livePayrollMonthKey : liveMonthKey;
+  const [trackedMonthKey, setTrackedMonthKey] = useState(activeClockMonthKey);
+  const [monthKey, setMonthKey] = useState(activeClockMonthKey);
+  const periodMeta = useMemo(
+    () => getMonthlyReportPeriod(monthKey, periodMode),
+    [monthKey, periodMode]
+  );
+  const daysInMonth = periodMeta.days;
+  const printDocumentTitle = periodMeta.fileRangeTag
+    ? `Lap Bulanan-${monthKey} (${periodMeta.fileRangeTag})`
+    : `Lap Bulanan-${monthKey}`;
+  const [viewMode, setViewMode] = useState<'matrix' | 'recap'>('matrix');
   const { handlePrint, handleDownloadPdf, downloadingPdf } = useF4OnePagePrint({
     orientation: 'landscape',
     sheetRef,
+    maxPages: viewMode === 'matrix' ? 2 : 1,
     documentTitle: printDocumentTitle,
   });
   const [selectedNurseId, setSelectedNurseId] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'matrix' | 'recap'>('matrix');
   const [detailEntryId, setDetailEntryId] = useState<string | null>(null);
   const [signingSlot, setSigningSlot] = useState<'nurse' | 'karu' | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [downloadingAllPdf, setDownloadingAllPdf] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
   const [signFeedback, setSignFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(null);
 
   useEffect(() => {
-    if (liveMonthKey !== trackedMonthKey) {
-      setTrackedMonthKey(liveMonthKey);
-      setMonthKey((prev) => (prev === trackedMonthKey ? liveMonthKey : prev));
+    if (activeClockMonthKey !== trackedMonthKey) {
+      setTrackedMonthKey(activeClockMonthKey);
+      setMonthKey((prev) => (prev === trackedMonthKey ? activeClockMonthKey : prev));
     }
-  }, [liveMonthKey, trackedMonthKey]);
+  }, [activeClockMonthKey, trackedMonthKey]);
 
+  const sourceMonthsKey = periodMeta.sourceMonthKeys.join(',');
   useEffect(() => {
-    if (monthKey) {
-      void onEnsureMonthLoaded?.(monthKey);
+    if (!onEnsureMonthLoaded || !sourceMonthsKey) return;
+    for (const mk of sourceMonthsKey.split(',')) {
+      if (mk) void onEnsureMonthLoaded(mk);
     }
-  }, [monthKey, onEnsureMonthLoaded]);
+  }, [sourceMonthsKey, onEnsureMonthLoaded]);
 
   const detailEntry = useMemo(
     () => (detailEntryId ? logbooks.find((item) => item.id === detailEntryId) || null : null),
@@ -403,7 +877,11 @@ export function MonthlyReportsPage({
 
     const verifiedCountByNurse = new Map<string, number>();
     for (const lb of logbooks) {
-      if (lb.monthKey === monthKey && lb.verificationStatus === 'Approved') {
+      if (
+        lb.date >= periodMeta.startDate &&
+        lb.date <= periodMeta.endDate &&
+        lb.verificationStatus === 'Approved'
+      ) {
         verifiedCountByNurse.set(lb.nurseId, (verifiedCountByNurse.get(lb.nurseId) || 0) + 1);
         const assistant = getCitoAssistantInfo(lb);
         if (assistant && assistant.uid !== lb.nurseId) {
@@ -467,7 +945,7 @@ export function MonthlyReportsPage({
       if (b.verifiedCount !== a.verifiedCount) return b.verifiedCount - a.verifiedCount;
       return a.fullName.localeCompare(b.fullName);
     });
-  }, [staffDirectory, logbooks, monthKey, nipByUid, userProfile]);
+  }, [staffDirectory, logbooks, periodMeta.startDate, periodMeta.endDate, nipByUid, userProfile]);
 
   const effectiveNurseId = useMemo(() => {
     if (!userProfile) return '';
@@ -494,390 +972,63 @@ export function MonthlyReportsPage({
     };
   }, [nurseOptions, effectiveNurseId, userProfile]);
 
-  // All logs for selected nurse & month (primary nurse + Tim CITO companion)
+  // All logbooks within the active period across the unit
+  const allPeriodLogs = useMemo(
+    () =>
+      logbooks.filter(
+        (l) => l.date >= periodMeta.startDate && l.date <= periodMeta.endDate
+      ),
+    [logbooks, periodMeta.startDate, periodMeta.endDate]
+  );
+
+  // All logs for selected nurse & active period (primary nurse + Tim CITO companion)
   const nurseMonthAllLogs = useMemo(
     () =>
-      logbooks.filter(
-        (l) => l.monthKey === monthKey && isNurseCreditedOnLogbook(l, effectiveNurseId)
-      ),
-    [logbooks, monthKey, effectiveNurseId]
+      allPeriodLogs.filter((l) => isNurseCreditedOnLogbook(l, effectiveNurseId)),
+    [allPeriodLogs, effectiveNurseId]
   );
 
-  // Verified logs ONLY (Approved by PJ Shift / Kepala Ruang)
-  const verifiedLogs = useMemo(
-    () =>
-      nurseMonthAllLogs
-        .filter((l) => l.verificationStatus === 'Approved')
-        .sort((a, b) => {
-          const dCmp = a.date.localeCompare(b.date);
-          if (dCmp !== 0) return dCmp;
-          return a.startTime.localeCompare(b.startTime);
-        }),
-    [nurseMonthAllLogs]
-  );
-
-  const pendingOrRevisionCount = nurseMonthAllLogs.length - verifiedLogs.length;
-
-  // All Approved logbooks across unit for the selected month (used for Poin 3.6 vascular access attribution)
+  // All Approved logbooks across unit for the selected period (used for Poin 3.6 vascular access attribution)
   const allApprovedMonthLogs = useMemo(
-    () =>
-      logbooks.filter(
-        (l) => l.monthKey === monthKey && l.verificationStatus === 'Approved'
-      ),
-    [logbooks, monthKey]
+    () => allPeriodLogs.filter((l) => l.verificationStatus === 'Approved'),
+    [allPeriodLogs]
   );
 
-  const daysInMonth = useMemo(() => getDaysInMonth(monthKey), [monthKey]);
-
-  const logsByDate = useMemo(() => {
-    const map = new Map<string, LogbookEntry[]>();
-    for (const d of daysInMonth) map.set(d, []);
-    for (const lb of verifiedLogs) {
-      const list = map.get(lb.date);
-      if (list) list.push(lb);
-    }
-    return map;
-  }, [daysInMonth, verifiedLogs]);
-
-  // Approved logbooks where the selected nurse gets Poin 3.6 credit (performer or Tim CITO full SPO team)
-  const vascularLogsByDate = useMemo(() => {
-    const map = new Map<string, LogbookEntry[]>();
-    for (const d of daysInMonth) map.set(d, []);
-    for (const lb of allApprovedMonthLogs) {
-      if (!isVascularCreditedForNurse(lb, effectiveNurseId, staffByNameMap)) continue;
-      const list = map.get(lb.date);
-      if (list) list.push(lb);
-    }
-    return map;
-  }, [daysInMonth, allApprovedMonthLogs, staffByNameMap, effectiveNurseId]);
-
-  const crossNurseVascularLogs = useMemo(
+  const selectedNurseComputed = useMemo(
     () =>
-      allApprovedMonthLogs
-        .filter(
-          (lb) =>
-            isSpoPointDone(lb, '3.6') &&
-            getVascularPerformerId(lb, staffByNameMap) === effectiveNurseId &&
-            !isNurseCreditedOnLogbook(lb, effectiveNurseId)
-        )
-        .sort((a, b) => {
-          const dCmp = a.date.localeCompare(b.date);
-          if (dCmp !== 0) return dCmp;
-          return a.startTime.localeCompare(b.startTime);
-        }),
-    [allApprovedMonthLogs, staffByNameMap, effectiveNurseId]
+      computeNurseMonthlyMatrixData({
+        nurseUid: effectiveNurseId,
+        nursePeriodAllLogs: nurseMonthAllLogs,
+        allApprovedPeriodLogs: allApprovedMonthLogs,
+        daysInMonth,
+        monthlySpoSections,
+        resolvedTemplate,
+        staffByNameMap,
+      }),
+    [
+      effectiveNurseId,
+      nurseMonthAllLogs,
+      allApprovedMonthLogs,
+      daysInMonth,
+      monthlySpoSections,
+      resolvedTemplate,
+      staffByNameMap,
+    ]
   );
 
-  const activeWorkDays = useMemo(() => {
-    let count = 0;
-    for (const d of daysInMonth) {
-      if ((logsByDate.get(d)?.length || 0) > 0) count += 1;
-    }
-    return count;
-  }, [daysInMonth, logsByDate]);
-
-  const shiftCounts = useMemo(() => {
-    const seen = new Set<string>();
-    let pagi = 0;
-    let siang = 0;
-    let malam = 0;
-    for (const lb of verifiedLogs) {
-      const key = `${lb.date}__${lb.shift}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (lb.shift === 'Pagi') pagi += 1;
-      else if (lb.shift === 'Siang') siang += 1;
-      else if (lb.shift === 'Malam') malam += 1;
-    }
-    return { pagi, siang, malam };
-  }, [verifiedLogs]);
-
-  // Compute dynamic N-row x N-day matrix from template
-  const matrixData = useMemo(() => {
-    const rowResults = new Map<
-      string,
-      {
-        dailyValues: number[];
-        total: number;
-        pct: number;
-        keterangan: string;
-      }
-    >();
-
-    const dailyGrandTotals = new Array<number>(daysInMonth.length).fill(0);
-    let vascularTotalCount = 0;
-
-    for (const section of monthlySpoSections) {
-      for (const item of section.items) {
-        const dailyValues = daysInMonth.map((dateStr, dayIdx) => {
-          let val = 0;
-          if (item.id === '3.6') {
-            const vascDayLogs = vascularLogsByDate.get(dateStr) || [];
-            val = new Set(vascDayLogs.map((entry) => entry.patientId || entry.id)).size;
-          } else {
-            const dayLogs = logsByDate.get(dateStr) || [];
-            if (dayLogs.length === 0) return 0;
-
-            if (section.maxMode === 'daily_cap_1') {
-              val = dayLogs.some((entry) => isSpoPointDone(entry, item.id)) ? 1 : 0;
-            } else {
-              val = dayLogs.filter((entry) => isSpoPointDone(entry, item.id)).length;
-            }
-          }
-          dailyGrandTotals[dayIdx] += val;
-          return val;
-        });
-
-        const total = dailyValues.reduce((acc, v) => acc + v, 0);
-        let pct = 0;
-        let keterangan = '-';
-
-        if (item.id === '3.6') {
-          vascularTotalCount = total;
-          if (total === 0) {
-            pct = 0;
-            keterangan = '-';
-          } else if (verifiedLogs.length === 0) {
-            pct = 100;
-            keterangan = `${total} Pasien`;
-          } else if (total >= verifiedLogs.length) {
-            pct = 100;
-            keterangan = total > verifiedLogs.length ? `${total} Pasien` : 'Lengkap';
-          } else {
-            pct = Math.round((total / verifiedLogs.length) * 100);
-            keterangan = `${total}/${verifiedLogs.length}`;
-          }
-        } else {
-          const denom =
-            section.maxMode === 'daily_cap_1' ? activeWorkDays : verifiedLogs.length;
-          pct = denom > 0 ? Math.min(100, Math.round((total / denom) * 100)) : 0;
-          keterangan =
-            total === 0 ? '-' : pct >= 100 ? 'Lengkap' : `${total}/${denom}`;
-        }
-
-        rowResults.set(item.id, { dailyValues, total, pct, keterangan });
-      }
-    }
-
-    let maxGrandTotal = 0;
-    for (const section of monthlySpoSections) {
-      for (const item of section.items) {
-        if (item.id === '3.6') {
-          maxGrandTotal += Math.max(verifiedLogs.length, vascularTotalCount);
-        } else if (section.maxMode === 'daily_cap_1') {
-          maxGrandTotal += activeWorkDays;
-        } else {
-          maxGrandTotal += verifiedLogs.length;
-        }
-      }
-    }
-
-    const grandTotal = dailyGrandTotals.reduce((acc, v) => acc + v, 0);
-    const grandPct =
-      maxGrandTotal > 0 ? Math.min(100, Math.round((grandTotal / maxGrandTotal) * 100)) : 0;
-
-    return {
-      rowResults,
-      dailyGrandTotals,
-      grandTotal,
-      maxGrandTotal,
-      grandPct,
-    };
-  }, [
-    monthlySpoSections,
-    daysInMonth,
+  const {
+    verifiedLogs,
+    pendingOrRevisionCount,
     logsByDate,
     vascularLogsByDate,
+    crossNurseVascularLogs,
     activeWorkDays,
-    verifiedLogs.length,
-  ]);
+    shiftCounts,
+    matrixData,
+    customMonthlyRows,
+  } = selectedNurseComputed;
 
-  // Compute TTV & custom fields monthly rows
-  const customMonthlyRows = useMemo<MonthlyCustomMetricRow[]>(() => {
-    const rows: MonthlyCustomMetricRow[] = [];
-    const visibleSectionSet = new Set(
-      resolvedTemplate.sections.filter((s) => s.visible !== false).map((s) => s.num)
-    );
-
-    const buildFieldRow = (
-      responseKey: string,
-      no: string,
-      category: string,
-      fld: CustomLogbookField
-    ): MonthlyCustomMetricRow => {
-      const allNums: number[] = [];
-      let filledCount = 0;
-      let latestStr = '';
-      const dailyDisplay: string[] = [];
-      const dailyTitles: string[] = [];
-
-      for (const dateStr of daysInMonth) {
-        const dayLogs = logsByDate.get(dateStr) || [];
-        const dayNums: number[] = [];
-        const dayRawStrings: string[] = [];
-
-        for (const lb of dayLogs) {
-          const val = lb.wizardDetails?.customResponses?.[responseKey]?.fields?.[fld.id];
-          if (val === undefined || val === null || val === false) continue;
-          if (typeof val === 'string' && !val.trim()) continue;
-
-          filledCount += 1;
-          const displayVal = val === true ? 'Ya' : String(val).trim();
-          dayRawStrings.push(`${lb.patientName}: ${displayVal}`);
-          latestStr = displayVal;
-
-          if (fld.type === 'number') {
-            const parsed =
-              typeof val === 'number' ? val : Number(String(val).replace(',', '.'));
-            if (!Number.isNaN(parsed)) {
-              dayNums.push(parsed);
-              allNums.push(parsed);
-            }
-          }
-        }
-
-        if (dayRawStrings.length === 0) {
-          dailyDisplay.push('');
-          dailyTitles.push('');
-        } else if (
-          fld.type === 'number' &&
-          fld.monthlyAggregation === 'sum' &&
-          dayNums.length > 0
-        ) {
-          const sum = dayNums.reduce((a, b) => a + b, 0);
-          dailyDisplay.push(Number.isInteger(sum) ? String(sum) : sum.toFixed(1));
-          dailyTitles.push(dayRawStrings.join(' | '));
-        } else if (
-          fld.type === 'number' &&
-          fld.monthlyAggregation === 'average' &&
-          dayNums.length > 0
-        ) {
-          const avg = dayNums.reduce((a, b) => a + b, 0) / dayNums.length;
-          dailyDisplay.push(Number.isInteger(avg) ? String(avg) : avg.toFixed(1));
-          dailyTitles.push(dayRawStrings.join(' | '));
-        } else {
-          dailyDisplay.push(String(dayRawStrings.length));
-          dailyTitles.push(dayRawStrings.join(' | '));
-        }
-      }
-
-      const pct =
-        verifiedLogs.length > 0
-          ? Math.min(100, Math.round((filledCount / verifiedLogs.length) * 100))
-          : 0;
-      let totalDisplay = String(filledCount);
-      let keterangan = filledCount > 0 ? `${filledCount}/${verifiedLogs.length}` : '-';
-
-      if (fld.type === 'number' && fld.monthlyAggregation === 'sum') {
-        const sum = allNums.reduce((a, b) => a + b, 0);
-        totalDisplay =
-          allNums.length > 0
-            ? Number.isInteger(sum)
-              ? String(sum)
-              : sum.toFixed(1)
-            : '0';
-        keterangan =
-          allNums.length > 0
-            ? `Total${fld.unit ? ` (${fld.unit})` : ''} · ${filledCount}x`
-            : '-';
-      } else if (fld.type === 'number' && fld.monthlyAggregation === 'average') {
-        const avg =
-          allNums.length > 0 ? allNums.reduce((a, b) => a + b, 0) / allNums.length : 0;
-        totalDisplay =
-          allNums.length > 0
-            ? Number.isInteger(avg)
-              ? String(avg)
-              : avg.toFixed(1)
-            : '-';
-        keterangan =
-          allNums.length > 0
-            ? `Rata-rata${fld.unit ? ` (${fld.unit})` : ''} · ${filledCount}x`
-            : '-';
-      } else if (fld.monthlyAggregation === 'latest') {
-        totalDisplay = String(filledCount);
-        keterangan = latestStr
-          ? `${latestStr.slice(0, 32)}${fld.unit ? ` ${fld.unit}` : ''}`
-          : '-';
-      }
-
-      return {
-        key: `${responseKey}__${fld.id}`,
-        no,
-        category,
-        description: `${fld.label}${fld.unit ? ` (${fld.unit})` : ''}`,
-        standard: `Kolom Tambahan · ${fld.type.toUpperCase()}`,
-        dailyDisplay,
-        dailyTitles,
-        totalDisplay,
-        pctDisplay: `${pct}%`,
-        keterangan,
-      };
-    };
-
-    for (const pt of resolvedTemplate.points) {
-      if (pt.visible === false || !visibleSectionSet.has(pt.step)) continue;
-
-      if (pt.enableTtv && pt.includeTtvInMonthly !== false) {
-        let filledCount = 0;
-        let latestSummary = '';
-        const dailyDisplay: string[] = [];
-        const dailyTitles: string[] = [];
-
-        for (const dateStr of daysInMonth) {
-          const dayLogs = logsByDate.get(dateStr) || [];
-          const summaries: string[] = [];
-          for (const lb of dayLogs) {
-            const ttv = lb.wizardDetails?.customResponses?.[pt.id]?.ttv;
-            if (hasAnyTtvValue(ttv, pt.ttvConfig)) {
-              const s = formatTtvSummary(ttv, pt.ttvConfig);
-              filledCount += 1;
-              latestSummary = s;
-              summaries.push(`${lb.patientName}: ${s}`);
-            }
-          }
-          dailyDisplay.push(summaries.length > 0 ? String(summaries.length) : '');
-          dailyTitles.push(summaries.join(' | '));
-        }
-
-        const pct =
-          verifiedLogs.length > 0
-            ? Math.min(100, Math.round((filledCount / verifiedLogs.length) * 100))
-            : 0;
-        rows.push({
-          key: `${pt.id}__ttv`,
-          no: `${pt.id}`,
-          category: `${pt.category} (TTV)`,
-          description: `Penginputan TTV Poin ${pt.id}`,
-          standard: 'TD · Nadi · RR · Suhu · SpO₂',
-          dailyDisplay,
-          dailyTitles,
-          totalDisplay: String(filledCount),
-          pctDisplay: `${pct}%`,
-          keterangan:
-            latestSummary ||
-            (filledCount > 0 ? `${filledCount}/${verifiedLogs.length}` : '-'),
-        });
-      }
-
-      for (const fld of pt.customFields || []) {
-        if (fld.includeInMonthlyReport === false) continue;
-        rows.push(buildFieldRow(pt.id, pt.id, pt.category, fld));
-      }
-    }
-
-    if (visibleSectionSet.has(7)) {
-      const sec7Fields = resolvedTemplate.sectionCustomFields?.['7'] || [];
-      for (const fld of sec7Fields) {
-        if (fld.includeInMonthlyReport === false) continue;
-        rows.push(buildFieldRow('__sec7', '7.K', 'Bagian VII Tambahan', fld));
-      }
-    }
-
-    return rows;
-  }, [resolvedTemplate, daysInMonth, logsByDate, verifiedLogs.length]);
-
-  // Recapitulation of monthly SPO achievement percentage across all nurses
-  const allNursesRecap = useMemo(() => {
+  const sortedExportNurses = useMemo(() => {
     const rolePriority: Record<string, number> = {
       'Kepala Ruang': 1,
       'PJ Shift': 2,
@@ -887,7 +1038,7 @@ export function MonthlyReportsPage({
       Administrator: 6,
     };
 
-    const sortedNurses = [...nurseOptions].sort((a, b) => {
+    return [...nurseOptions].sort((a, b) => {
       const rpA = rolePriority[String(a.role)] ?? 9;
       const rpB = rolePriority[String(b.role)] ?? 9;
       if (rpA !== rpB) return rpA - rpB;
@@ -897,8 +1048,11 @@ export function MonthlyReportsPage({
       if (nipCmp !== 0) return nipCmp;
       return a.fullName.localeCompare(b.fullName);
     });
+  }, [nurseOptions]);
 
-    return sortedNurses.map((nurse) => {
+  // Recapitulation of monthly SPO achievement percentage across all nurses
+  const allNursesRecap = useMemo(() => {
+    return sortedExportNurses.map((nurse) => {
       const nurseVerified = allApprovedMonthLogs.filter((l) =>
         isNurseCreditedOnLogbook(l, nurse.uid)
       );
@@ -955,22 +1109,24 @@ export function MonthlyReportsPage({
       const pct =
         maxGrandTotal > 0 ? Math.min(100, Math.round((grandTotal / maxGrandTotal) * 100)) : 0;
 
-      const deterministicReportId = `monthly_${monthKey}_${nurse.uid}`;
-      const matchedReport =
-        reports.find((r) => r.id === deterministicReportId) ||
-        reports.find(
-          (r) =>
-            r.reportType === 'monthly_unit' &&
-            r.monthKey === monthKey &&
-            r.targetNurseId === nurse.uid
-        ) ||
-        null;
-      const approvalStatus: 'Sah Final' | 'Menunggu Ka. Ruang' | 'Belum Disahkan' =
-        matchedReport?.karuSignedBy
-          ? 'Sah Final'
-          : matchedReport?.nurseSignedBy
-          ? 'Menunggu Ka. Ruang'
-          : 'Belum Disahkan';
+      const matchedReport = resolveMonthlyReportForNurse(
+        reports,
+        monthKey,
+        nurse.uid,
+        periodMode,
+        periodMeta.reportIdPrefix
+      );
+      const approvalStatus:
+        | 'Sah Final'
+        | 'Menunggu Ka. Ruang'
+        | 'Menunggu Koord. Unit'
+        | 'Belum Disahkan' = matchedReport?.karuSignedBy
+        ? 'Sah Final'
+        : matchedReport?.nurseSignedBy
+        ? nurse.role === 'Kepala Ruang'
+          ? 'Menunggu Koord. Unit'
+          : 'Menunggu Ka. Ruang'
+        : 'Belum Disahkan';
 
       return {
         ...nurse,
@@ -985,54 +1141,40 @@ export function MonthlyReportsPage({
       };
     });
   }, [
-    nurseOptions,
+    sortedExportNurses,
     allApprovedMonthLogs,
     daysInMonth,
     staffByNameMap,
     monthlySpoSections,
     reports,
     monthKey,
+    periodMeta.reportIdPrefix,
+    periodMode,
   ]);
 
-  const activeMonthlyReport = useMemo(() => {
-    if (!effectiveNurseId) return null;
-    const deterministicId = `monthly_${monthKey}_${effectiveNurseId}`;
-    return (
-      reports.find((r) => r.id === deterministicId) ||
-      reports.find(
-        (r) =>
-          r.reportType === 'monthly_unit' &&
-          r.monthKey === monthKey &&
-          r.targetNurseId === effectiveNurseId
-      ) ||
-      null
-    );
-  }, [reports, monthKey, effectiveNurseId]);
+  const activeMonthlyReport = useMemo(
+    () =>
+      resolveMonthlyReportForNurse(
+        reports,
+        monthKey,
+        effectiveNurseId,
+        periodMode,
+        periodMeta.reportIdPrefix
+      ),
+    [reports, monthKey, effectiveNurseId, periodMeta.reportIdPrefix, periodMode]
+  );
 
-  // Determine Kepala Ruang strictly (PJ Shift cannot authorize Laporan Bulanan)
-  const verifierInfo = useMemo(() => {
-    if (activeMonthlyReport?.karuSignedByName) {
-      return {
-        name: activeMonthlyReport.karuSignedByName,
-        nip:
-          (activeMonthlyReport.karuSignedBy && nipByUid.get(activeMonthlyReport.karuSignedBy)) ||
-          '-',
-      };
-    }
-
-    const kepalaRuang = staffDirectory.find((s) => s.isActive && s.role === 'Kepala Ruang');
-    if (kepalaRuang) {
-      return {
-        name: kepalaRuang.fullName,
-        nip: nipByUid.get(kepalaRuang.uid) || '-',
-      };
-    }
-
-    return {
-      name: 'Kepala Ruang Hemodialisis',
-      nip: '-',
-    };
-  }, [activeMonthlyReport, staffDirectory, nipByUid]);
+  // Kepala Ruang monthly report is verified & signed by Koordinator Unit Hemodialisa; others by Kepala Ruang
+  const verifierInfo = useMemo(
+    () =>
+      resolveVerifierInfo(
+        activeMonthlyReport,
+        selectedNurse.role,
+        staffDirectory,
+        nipByUid
+      ),
+    [activeMonthlyReport, selectedNurse.role, staffDirectory, nipByUid]
+  );
 
   if (!userProfile) return null;
 
@@ -1043,7 +1185,7 @@ export function MonthlyReportsPage({
   );
   const canSignKaru = Boolean(
     userProfile.isActive &&
-      userProfile.role === 'Kepala Ruang' &&
+      userProfile.role === verifierInfo.requiredRole &&
       !activeMonthlyReport?.karuSignedBy
   );
 
@@ -1051,7 +1193,8 @@ export function MonthlyReportsPage({
     if (!canSignNurse || signingSlot) return;
     setSignFeedback(null);
     setSigningSlot('nurse');
-    const reportDocId = activeMonthlyReport?.id || `monthly_${monthKey}_${effectiveNurseId}`;
+    const reportDocId =
+      activeMonthlyReport?.id || `${periodMeta.reportIdPrefix}_${monthKey}_${effectiveNurseId}`;
     const nowIso = new Date().toISOString();
     try {
       if (activeMonthlyReport) {
@@ -1115,7 +1258,8 @@ export function MonthlyReportsPage({
     if (!canSignKaru || signingSlot) return;
     setSignFeedback(null);
     setSigningSlot('karu');
-    const reportDocId = activeMonthlyReport?.id || `monthly_${monthKey}_${effectiveNurseId}`;
+    const reportDocId =
+      activeMonthlyReport?.id || `${periodMeta.reportIdPrefix}_${monthKey}_${effectiveNurseId}`;
     const nowIso = new Date().toISOString();
     try {
       if (activeMonthlyReport) {
@@ -1159,38 +1303,40 @@ export function MonthlyReportsPage({
       }
       setSignFeedback({
         type: 'success',
-        message: `Laporan bulanan ${selectedNurse.fullName} resmi disahkan Kepala Ruang.`,
+        message: `Laporan bulanan ${selectedNurse.fullName} resmi disahkan ${verifierInfo.signerShortLabel}.`,
       });
       showToast(
-        `Laporan bulanan ${selectedNurse.fullName} resmi disahkan Kepala Ruang.`,
+        `Laporan bulanan ${selectedNurse.fullName} resmi disahkan ${verifierInfo.signerShortLabel}.`,
         'success'
       );
     } catch (err) {
       setSignFeedback({
         type: 'error',
-        message: 'Gagal menyimpan pengesahan digital Kepala Ruang.',
+        message: `Gagal menyimpan pengesahan digital ${verifierInfo.signerShortLabel}.`,
       });
-      showToast('Gagal menyimpan pengesahan digital Kepala Ruang.', 'error');
+      showToast(`Gagal menyimpan pengesahan digital ${verifierInfo.signerShortLabel}.`, 'error');
       handleDbError(err, OperationType.UPDATE, `reports/${reportDocId}`);
     } finally {
       setSigningSlot(null);
     }
   };
 
-  const { label: monthSlashLabel, upperLabel: monthUpperLabel } = formatMonthSlash(monthKey);
+  const monthSlashLabel = periodMeta.periodSlashLabel;
+  const monthUpperLabel = periodMeta.periodUpperLabel;
 
   const handleExportExcel = async () => {
     if (exportingExcel) return;
     setExportingExcel(true);
+    const periodFileSuffix = periodMode === 'payroll_23_22' ? '_23-22' : '';
     try {
       if (viewMode === 'recap') {
         await exportMonthlyRecapExcel({
-          filename: `Rekap_Persentase_Capaian_Bulanan_${monthKey}`,
+          filename: `Rekap_Persentase_Capaian_Bulanan_${monthKey}${periodFileSuffix}`,
           monthSlashLabel,
           rows: allNursesRecap,
         });
         showToast(
-          `Rekap capaian bulanan ${formatMonthLabel(monthKey)} berhasil diekspor ke Excel.`,
+          `Rekap capaian bulanan ${periodMeta.periodLabel} (${periodMeta.periodRangeLabel}) berhasil diekspor ke Excel.`,
           'success'
         );
         return;
@@ -1202,7 +1348,7 @@ export function MonthlyReportsPage({
       }`;
 
       await exportMonthlyMatrixExcel({
-        filename: `Logbook_Bulanan_${safeName}_${monthKey}`,
+        filename: `Logbook_Bulanan_${safeName}_${monthKey}${periodFileSuffix}`,
         reportTitle: resolvedTemplate.monthlyReportTitle,
         staffName: selectedNurse.fullName,
         staffNip: selectedNurse.nip || '-',
@@ -1210,6 +1356,12 @@ export function MonthlyReportsPage({
         staffRoleSignatureTitle: formatSignatureRoleTitle(selectedNurse.role),
         monthSlashLabel,
         monthUpperLabel,
+        sheetName:
+          periodMode === 'payroll_23_22' ? 'Matriks 23-22' : `Matriks 1-${daysInMonth.length}`,
+        dayGroups: periodMeta.dayGroups.map((g) => ({
+          label: g.label,
+          dayCount: g.dayCount,
+        })),
         activeWorkDays,
         verifiedPatientCount: verifiedLogs.length,
         shiftSummaryText,
@@ -1273,7 +1425,7 @@ export function MonthlyReportsPage({
           signed: Boolean(activeMonthlyReport?.karuSignedBy),
           signerName: activeMonthlyReport?.karuSignedByName || verifierInfo.name,
           metaLine: activeMonthlyReport?.karuSignedBy
-            ? `Kepala Ruang · ${
+            ? `${verifierInfo.signerShortLabel} · ${
                 formatSignatureTimestamp(
                   activeMonthlyReport.karuSignedAt || activeMonthlyReport.updatedAt
                 ) || 'Tercatat Sistem'
@@ -1285,12 +1437,202 @@ export function MonthlyReportsPage({
           fallbackName: verifierInfo.name,
           nip: verifierInfo.nip || '-',
         },
+        verifierRoleTitle: verifierInfo.roleTitle,
+        unsignedVerifierLabel: verifierInfo.unsignedLabel,
       });
       showToast(`Matriks bulanan ${selectedNurse.fullName} berhasil diekspor ke Excel.`, 'success');
     } catch {
       showToast('Gagal mengekspor Laporan Bulanan ke Excel.', 'error');
     } finally {
       setExportingExcel(false);
+    }
+  };
+
+  const buildPdfPayloadForNurse = (
+    nurse: NurseOption,
+    computed: ComputedNurseMonthlyData,
+    reportRecord: ReportEntry | null,
+    karuVerifier: VerifierInfo
+  ): MonthlyPdfStaffPayload => {
+    const shiftText = `${computed.shiftCounts.pagi} Shift Pagi · ${computed.shiftCounts.siang} Shift Siang${
+      computed.shiftCounts.malam > 0 ? ` · ${computed.shiftCounts.malam} Shift Malam` : ''
+    }`;
+
+    return {
+      reportTitle: resolvedTemplate.monthlyReportTitle,
+      staffName: nurse.fullName,
+      staffNip: nurse.nip || '-',
+      staffRoleLabel: `${formatRoleTitle(nurse.role)} - Instalasi Hemodialisa RS Happy Land Medical Centre`,
+      staffRoleSignatureTitle: formatSignatureRoleTitle(nurse.role),
+      verifierRoleTitle: karuVerifier.roleTitle,
+      unsignedVerifierLabel: karuVerifier.unsignedLabel,
+      monthSlashLabel,
+      periodRangeLabel: periodMeta.periodRangeLabel,
+      activeWorkDays: computed.activeWorkDays,
+      verifiedPatientCount: computed.verifiedLogs.length,
+      shiftSummaryText: shiftText,
+      daysInMonth,
+      dayGroups: periodMeta.dayGroups.map((g) => ({
+        label: g.label,
+        dayCount: g.dayCount,
+      })),
+      dayActiveFlags: daysInMonth.map(
+        (dateStr) =>
+          (computed.logsByDate.get(dateStr)?.length || 0) > 0 ||
+          (computed.vascularLogsByDate.get(dateStr)?.length || 0) > 0
+      ),
+      dailyPatientCounts: daysInMonth.map((d) => computed.logsByDate.get(d)?.length || 0),
+      dailyPatientEntries: daysInMonth.map((d) => ({
+        dateLabel: formatDateId(d).replace(/\s+\d{4}$/, ''),
+        patientNames: Array.from(
+          new Set((computed.logsByDate.get(d) || []).map((l) => l.patientName))
+        ),
+      })),
+      sections: monthlySpoSections.map((section) => ({
+        title: section.title,
+        items: section.items.map((item) => {
+          const res = computed.matrixData.rowResults.get(item.id);
+          return {
+            id: item.id,
+            category: item.category,
+            description: item.description,
+            standard: item.standard,
+            dailyValues: res ? res.dailyValues : daysInMonth.map(() => 0),
+            total: res?.total ?? 0,
+            pct: res?.pct ?? 0,
+            keterangan: res?.keterangan ?? '-',
+          };
+        }),
+      })),
+      customRows: computed.customMonthlyRows.map((crow) => ({
+        no: crow.no,
+        category: crow.category,
+        description: crow.description,
+        standard: crow.standard,
+        dailyDisplay: crow.dailyDisplay,
+        totalDisplay: crow.totalDisplay,
+        pctDisplay: crow.pctDisplay,
+        keterangan: crow.keterangan,
+      })),
+      dailyGrandTotals: computed.matrixData.dailyGrandTotals,
+      grandTotal: computed.matrixData.grandTotal,
+      grandPct: computed.matrixData.grandPct,
+      maxGrandTotal: computed.matrixData.maxGrandTotal,
+      nurseSignature: {
+        signed: Boolean(reportRecord?.nurseSignedBy),
+        signerName: reportRecord?.nurseSignedByName || nurse.fullName,
+        metaLine: reportRecord?.nurseSignedBy
+          ? `${formatRoleTitle(reportRecord.nurseSignedRole || nurse.role)} · ${
+              formatSignatureTimestamp(
+                reportRecord.nurseSignedAt || reportRecord.updatedAt
+              ) || 'Tercatat Sistem'
+            }`
+          : '',
+        sigCode: reportRecord?.nurseSignedBy
+          ? `ID: SIG-${reportRecord.nurseSignedBy.slice(0, 8).toUpperCase()}`
+          : undefined,
+        fallbackName: nurse.fullName,
+        nip: nurse.nip || '-',
+      },
+      verifierSignature: {
+        signed: Boolean(reportRecord?.karuSignedBy),
+        signerName: reportRecord?.karuSignedByName || karuVerifier.name,
+        metaLine: reportRecord?.karuSignedBy
+          ? `${karuVerifier.signerShortLabel} · ${
+              formatSignatureTimestamp(
+                reportRecord.karuSignedAt || reportRecord.updatedAt
+              ) || 'Tercatat Sistem'
+            }`
+          : '',
+        sigCode: reportRecord?.karuSignedBy
+          ? `ID: SIG-${reportRecord.karuSignedBy.slice(0, 8).toUpperCase()}`
+          : undefined,
+        fallbackName: karuVerifier.name,
+        nip: karuVerifier.nip || '-',
+      },
+    };
+  };
+
+  const handleDownloadSinglePdfFast = () => {
+    if (viewMode === 'recap') {
+      void handleDownloadPdf();
+      return;
+    }
+    try {
+      const payload = buildPdfPayloadForNurse(
+        selectedNurse,
+        selectedNurseComputed,
+        activeMonthlyReport,
+        verifierInfo
+      );
+      const safeName = selectedNurse.fullName.replace(/[^a-zA-Z0-9 ]+/g, '').trim();
+      exportSingleStaffMonthlyPdf(payload, `${printDocumentTitle} - ${safeName}`);
+      showToast(`PDF Laporan Bulanan ${selectedNurse.fullName} berhasil diunduh.`, 'success');
+    } catch (err) {
+      console.error('Gagal membuat PDF laporan bulanan:', err);
+      showToast('Gagal membuat file PDF laporan bulanan.', 'error');
+    }
+  };
+
+  const handleDownloadAllStaffPdf = async () => {
+    if (
+      isNurseOnly ||
+      downloadingAllPdf ||
+      downloadingPdf ||
+      sortedExportNurses.length === 0
+    ) {
+      return;
+    }
+    setDownloadingAllPdf(true);
+    setBatchProgress({ current: 0, total: sortedExportNurses.length });
+    try {
+      const payloads: MonthlyPdfStaffPayload[] = sortedExportNurses.map((nurse) => {
+        const nurseAllLogs = allPeriodLogs.filter((l) =>
+          isNurseCreditedOnLogbook(l, nurse.uid)
+        );
+        const computed = computeNurseMonthlyMatrixData({
+          nurseUid: nurse.uid,
+          nursePeriodAllLogs: nurseAllLogs,
+          allApprovedPeriodLogs: allApprovedMonthLogs,
+          daysInMonth,
+          monthlySpoSections,
+          resolvedTemplate,
+          staffByNameMap,
+        });
+        const reportRecord = resolveMonthlyReportForNurse(
+          reports,
+          monthKey,
+          nurse.uid,
+          periodMode,
+          periodMeta.reportIdPrefix
+        );
+        const karuVerifier = resolveVerifierInfo(
+          reportRecord,
+          nurse.role,
+          staffDirectory,
+          nipByUid
+        );
+        return buildPdfPayloadForNurse(nurse, computed, reportRecord, karuVerifier);
+      });
+
+      const batchTitle = periodMeta.fileRangeTag
+        ? `Lap Bulanan Seluruh Staff-${monthKey} (${periodMeta.fileRangeTag})`
+        : `Lap Bulanan Seluruh Staff-${monthKey}`;
+
+      await exportAllStaffMonthlyPdf(payloads, sanitizePdfFilename(batchTitle), (current, total) => {
+        setBatchProgress({ current, total });
+      });
+
+      showToast(
+        `PDF Laporan Bulanan seluruh staf (${sortedExportNurses.length} perawat) berhasil diunduh.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Gagal membuat PDF gabungan seluruh staff:', err);
+      showToast('Gagal membuat file PDF gabungan seluruh staff.', 'error');
+    } finally {
+      setBatchProgress({ current: 0, total: 0 });
+      setDownloadingAllPdf(false);
     }
   };
 
@@ -1305,7 +1647,8 @@ export function MonthlyReportsPage({
             Laporan Bulanan Logbook Perawat
           </h2>
           <p className="text-xs text-slate-500">
-            Periode {formatMonthLabel(monthKey)} · Data terverifikasi (Approved)
+            Periode {periodMeta.periodLabel} ({periodMeta.periodRangeLabel}) · Data terverifikasi
+            (Approved)
           </p>
         </div>
 
@@ -1326,6 +1669,35 @@ export function MonthlyReportsPage({
             </select>
           )}
 
+          <div
+            role="group"
+            aria-label="Mode Periode Laporan Bulanan"
+            className="inline-flex rounded-lg border border-slate-300 bg-slate-100/80 p-0.5 text-[11px] font-semibold"
+          >
+            <button
+              type="button"
+              onClick={() => setPeriodMode('payroll_23_22')}
+              className={`rounded-md px-2.5 py-1.5 transition-colors whitespace-nowrap ${
+                periodMode === 'payroll_23_22'
+                  ? 'bg-[#0B5A8E] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Cut-off 23–22
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeriodMode('calendar')}
+              className={`rounded-md px-2.5 py-1.5 transition-colors whitespace-nowrap ${
+                periodMode === 'calendar'
+                  ? 'bg-[#0B5A8E] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Kalender 1–31
+            </button>
+          </div>
+
           <input
             type="month"
             aria-label="Filter Bulan Laporan Bulanan"
@@ -1335,24 +1707,44 @@ export function MonthlyReportsPage({
           />
 
           <ExportMenuButton
-            busy={downloadingPdf || exportingExcel}
-            busyLabel="Menyiapkan..."
+            busy={downloadingPdf || downloadingAllPdf || exportingExcel}
+            busyLabel={
+              downloadingAllPdf
+                ? `Menyiapkan (${batchProgress.current}/${batchProgress.total})...`
+                : 'Menyiapkan...'
+            }
             items={[
               {
                 id: 'print',
                 label: 'Cetak Langsung',
-                hint: 'F4 Landscape (1 halaman)',
+                hint: 'F4 Landscape',
                 icon: Printer,
                 onClick: handlePrint,
               },
               {
                 id: 'pdf',
                 label: downloadingPdf ? 'Membuat PDF...' : 'Download PDF',
-                hint: 'Matriks F4 Landscape',
+                hint: 'Matriks F4 Landscape (Jelas)',
                 icon: FileDown,
-                onClick: () => void handleDownloadPdf(),
-                disabled: downloadingPdf,
+                onClick: handleDownloadSinglePdfFast,
+                disabled: downloadingPdf || downloadingAllPdf,
               },
+              ...(!isNurseOnly
+                ? [
+                    {
+                      id: 'pdf_all_staff',
+                      label: downloadingAllPdf
+                        ? `Membuat PDF (${batchProgress.current}/${batchProgress.total})...`
+                        : 'Download Seluruh Staff',
+                      hint: `Gabungan PDF F4 (${sortedExportNurses.length} staf)`,
+                      icon: Users,
+                      onClick: () => void handleDownloadAllStaffPdf(),
+                      disabled:
+                        downloadingAllPdf || downloadingPdf || sortedExportNurses.length === 0,
+                      tone: 'sky' as const,
+                    },
+                  ]
+                : []),
               {
                 id: 'excel',
                 label: exportingExcel ? 'Membuat Excel...' : 'Ekspor Excel (.xlsx)',
@@ -1377,7 +1769,9 @@ export function MonthlyReportsPage({
             {viewMode === 'recap' ? (
               <>
                 <ArrowLeft className="h-4 w-4" />
-                Matriks 1–{daysInMonth.length}
+                {periodMode === 'payroll_23_22'
+                  ? 'Matriks 23–22'
+                  : `Matriks 1–${daysInMonth.length}`}
               </>
             ) : (
               <>
@@ -1391,7 +1785,7 @@ export function MonthlyReportsPage({
 
       {archiveLoading && (
         <div className="no-print rounded-xl border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-medium text-[#0B5A8E]">
-          Memuat arsip laporan bulanan {formatMonthLabel(monthKey)}...
+          Memuat arsip laporan bulanan {periodMeta.periodLabel} ({periodMeta.periodRangeLabel})...
         </div>
       )}
 
@@ -1409,8 +1803,11 @@ export function MonthlyReportsPage({
             </h3>
             <p className="mt-1 text-xs text-slate-500">
               Klik tombol <span className="font-semibold text-slate-700">Buka Matriks</span> pada
-              baris perawat untuk membuka tabel matriks 1–{daysInMonth.length} horizontal (
-              {allSpoItemIds.length} Poin SPO).
+              baris perawat untuk membuka tabel matriks{' '}
+              {periodMode === 'payroll_23_22'
+                ? `periode ${periodMeta.periodRangeLabel}`
+                : `1–${daysInMonth.length}`}{' '}
+              horizontal ({allSpoItemIds.length} Poin SPO).
             </p>
           </div>
 
@@ -1474,10 +1871,11 @@ export function MonthlyReportsPage({
                             <ShieldCheck className="h-3 w-3" />
                             Sah Final
                           </span>
-                        ) : nurse.approvalStatus === 'Menunggu Ka. Ruang' ? (
+                        ) : nurse.approvalStatus === 'Menunggu Ka. Ruang' ||
+                          nurse.approvalStatus === 'Menunggu Koord. Unit' ? (
                           <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0B5A8E]">
                             <Clock className="h-3 w-3" />
-                            Menunggu Ka. Ruang
+                            {nurse.approvalStatus}
                           </span>
                         ) : (
                           <span className="text-[11px] font-medium text-slate-400">
@@ -1606,10 +2004,11 @@ export function MonthlyReportsPage({
                               <ShieldCheck className="h-3 w-3" />
                               Sah Final
                             </span>
-                          ) : nurse.approvalStatus === 'Menunggu Ka. Ruang' ? (
+                          ) : nurse.approvalStatus === 'Menunggu Ka. Ruang' ||
+                            nurse.approvalStatus === 'Menunggu Koord. Unit' ? (
                             <span className="inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-[#0B5A8E] whitespace-nowrap">
                               <Clock className="h-3 w-3" />
-                              Menunggu Ka. Ruang
+                              {nurse.approvalStatus}
                             </span>
                           ) : (
                             <span className="text-[11px] font-medium text-slate-400 whitespace-nowrap">
@@ -1686,444 +2085,26 @@ export function MonthlyReportsPage({
       </div>
 
       {/* Printable Official Monthly Matrix Sheet (Exact Match to Attached PDF) */}
-      <div
-        ref={sheetRef}
-        className="f4-print-sheet f4-monthly-landscape rounded-xl border border-slate-300 bg-white p-4 sm:p-6 shadow-sm"
-      >
-        {/* Document Header */}
-        <div className="monthly-doc-header text-center border-b-2 border-[#1e3a5f] pb-3 mb-3">
-          <h1 className="font-display text-sm sm:text-base font-extrabold tracking-wide text-slate-900 uppercase">
-            {resolvedTemplate.monthlyReportTitle}
-          </h1>
-          <p className="mt-0.5 text-[11px] sm:text-xs font-bold tracking-wide text-slate-700 uppercase">
-            UNIT PELAYANAN HEMODIALISIS (DIALYSIS CENTER) - RS HAPPY LAND MEDICAL CENTRE
-          </p>
-        </div>
-
-        {/* Two-Column Staff & Period Metadata */}
-        <div className="monthly-meta-grid grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1 text-[11px] text-slate-800 mb-3">
-          <div className="space-y-0.5">
-            <div className="grid grid-cols-[120px_10px_1fr]">
-              <span className="font-bold">Nama Staff</span>
-              <span>:</span>
-              <span className="font-bold uppercase">{selectedNurse.fullName}</span>
-            </div>
-            <div className="grid grid-cols-[120px_10px_1fr]">
-              <span className="font-bold">NIP / NIRA</span>
-              <span>:</span>
-              <span className="font-mono">{selectedNurse.nip || '-'}</span>
-            </div>
-            <div className="grid grid-cols-[120px_10px_1fr]">
-              <span className="font-bold">Jabatan / Akses</span>
-              <span>:</span>
-              <span>
-                {formatRoleTitle(selectedNurse.role)} - Instalasi Hemodialisa RS Happy Land Medical
-                Centre
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-0.5">
-            <div className="grid grid-cols-[130px_10px_1fr]">
-              <span className="font-bold">Bulan / Tahun</span>
-              <span>:</span>
-              <span className="font-semibold">{monthSlashLabel}</span>
-            </div>
-            <div className="grid grid-cols-[130px_10px_1fr]">
-              <span className="font-bold">Rekap Terverifikasi</span>
-              <span>:</span>
-              <span className="font-semibold tabular-nums">
-                {activeWorkDays} Hari Kerja · {verifiedLogs.length} Pasien Kelolaan Disahkan
-              </span>
-            </div>
-            <div className="grid grid-cols-[130px_10px_1fr]">
-              <span className="font-bold">Jumlah Shift</span>
-              <span>:</span>
-              <span className="tabular-nums">
-                {shiftCounts.pagi} Shift Pagi · {shiftCounts.siang} Shift Siang
-                {shiftCounts.malam > 0 ? ` · ${shiftCounts.malam} Shift Malam` : ''}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Main Matrix Table */}
-        <div className="f4-scroll-wrap max-h-[70vh] overflow-auto">
-          <table className="w-full border-collapse border border-slate-400 text-[10px] leading-tight text-slate-900">
-            <thead className="sticky top-0 z-20">
-              <tr className="bg-[#1e3a5f] text-white">
-                <th
-                  rowSpan={2}
-                  className="monthly-col-no w-[42px] min-w-[42px] max-w-[42px] md:sticky md:left-0 z-30 bg-[#1e3a5f] border border-slate-500 px-1.5 py-2 text-center font-bold"
-                >
-                  NO
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-cat w-[140px] min-w-[140px] max-w-[140px] md:sticky md:left-[42px] z-30 bg-[#1e3a5f] border border-slate-500 px-2 py-2 text-left font-bold"
-                >
-                  KATEGORI FASE ASUHAN
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-desc w-[228px] min-w-[228px] max-w-[228px] md:sticky md:left-[182px] z-30 bg-[#1e3a5f] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)] border border-slate-500 px-2 py-2 text-left font-bold"
-                >
-                  URAIAN KEGIATAN SPESIFIK PERAWAT HEMODIALISIS
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-spo border border-slate-500 px-2 py-2 text-left font-bold min-w-[155px] max-w-[190px]"
-                >
-                  STANDAR SPO / INDIKATOR MUTU
-                </th>
-                <th
-                  colSpan={daysInMonth.length}
-                  className="border border-slate-500 px-1 py-1 text-center font-bold uppercase tracking-wide"
-                >
-                  TANGGAL PELAKSANAAN TERVERIFIKASI ({monthUpperLabel})
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-total border border-slate-500 px-1.5 py-2 text-center font-bold w-11"
-                >
-                  TOTAL
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-pct border border-slate-500 px-1.5 py-2 text-center font-bold w-14"
-                >
-                  % CAPAIAN
-                </th>
-                <th
-                  rowSpan={2}
-                  className="monthly-col-ket border border-slate-500 px-2 py-2 text-center font-bold min-w-[78px]"
-                >
-                  KETERANGAN
-                </th>
-              </tr>
-              <tr className="bg-[#274b7a] text-white">
-                {daysInMonth.map((dateStr, idx) => {
-                  const hasVerified =
-                    (logsByDate.get(dateStr)?.length || 0) > 0 ||
-                    (vascularLogsByDate.get(dateStr)?.length || 0) > 0;
-                  return (
-                    <th
-                      key={dateStr}
-                      className={`monthly-day-col border border-slate-500 px-0.5 py-1 text-center font-mono font-semibold w-[22px] min-w-[20px] ${
-                        hasVerified ? 'bg-[#0f6b76]' : ''
-                      }`}
-                    >
-                      {idx + 1}
-                    </th>
-                  );
-                })}
-              </tr>
-
-              {/* Summary Sub-header Row: Verified Patients Per Day */}
-              <tr className="bg-[#eef4fb] text-[#1e3a5f] font-bold">
-                <td
-                  colSpan={3}
-                  className="md:sticky md:left-0 z-30 bg-[#eef4fb] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-1.5 text-right uppercase tracking-wide"
-                >
-                  JUMLAH PASIEN KELOLAAN TERVERIFIKASI PER HARI
-                </td>
-                <td className="border border-slate-400 bg-[#eef4fb] px-2 py-1.5 text-center text-[9.5px] font-semibold text-slate-500">
-                  Harian
-                </td>
-                {daysInMonth.map((dateStr) => {
-                  const count = logsByDate.get(dateStr)?.length || 0;
-                  return (
-                    <td
-                      key={`pat-count-${dateStr}`}
-                      className={`monthly-day-col border border-slate-400 px-0.5 py-1.5 text-center font-mono tabular-nums ${
-                        count > 0 ? 'bg-teal-50 text-teal-800 font-bold' : ''
-                      }`}
-                    >
-                      {count > 0 ? count : ''}
-                    </td>
-                  );
-                })}
-                <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
-                  {verifiedLogs.length}
-                </td>
-                <td className="border border-slate-400 px-1 py-1.5 text-center font-mono">-</td>
-                <td className="border border-slate-400 px-1.5 py-1.5 text-center font-semibold">
-                  Pasien Disahkan
-                </td>
-              </tr>
-            </thead>
-
-            <tbody>
-              {monthlySpoSections.map((section) => (
-                <FragmentSection
-                  key={section.title}
-                  section={section}
-                  totalColumns={totalColumns}
-                  daysInMonth={daysInMonth}
-                  rowResults={matrixData.rowResults}
-                />
-              ))}
-
-              {customMonthlyRows.length > 0 && (
-                <>
-                  <tr className="bg-[#e3edf7] text-[#153152]">
-                    <td
-                      colSpan={totalColumns}
-                      className="monthly-section-title border border-slate-400 px-2 py-1.5 font-bold tracking-wide uppercase"
-                    >
-                      <span className="md:sticky md:left-2 inline-block">
-                        REKAPITULASI PENGINPUTAN TTV &amp; KOLOM TAMBAHAN (SESUAI TEMPLATE LOGBOOK)
-                      </span>
-                    </td>
-                  </tr>
-                  {customMonthlyRows.map((crow) => (
-                    <tr key={crow.key} className="bg-white hover:bg-slate-50/70">
-                      <td className="w-[42px] min-w-[42px] max-w-[42px] md:sticky md:left-0 z-10 bg-white border border-slate-300 px-1.5 py-1.5 text-center font-mono font-bold text-slate-800 align-top">
-                        {crow.no}
-                      </td>
-                      <td className="w-[140px] min-w-[140px] max-w-[140px] md:sticky md:left-[42px] z-10 bg-white border border-slate-300 px-2 py-1.5 font-semibold text-slate-900 align-top">
-                        {crow.category}
-                      </td>
-                      <td className="w-[228px] min-w-[228px] max-w-[228px] md:sticky md:left-[182px] z-10 bg-white md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)] border border-slate-300 px-2 py-1.5 text-slate-700 align-top">
-                        {crow.description}
-                      </td>
-                      <td className="border border-slate-300 px-2 py-1.5 italic text-slate-500 align-top">
-                        {crow.standard}
-                      </td>
-                      {daysInMonth.map((dateStr, idx) => {
-                        const val = crow.dailyDisplay[idx] || '';
-                        const title = crow.dailyTitles[idx] || '';
-                        return (
-                          <td
-                            key={`${crow.key}-${dateStr}`}
-                            title={title || undefined}
-                            className={`monthly-day-col border border-slate-300 px-0.5 py-1.5 text-center font-mono tabular-nums align-middle ${
-                              val ? 'bg-sky-50/80 font-bold text-[#0e4e78]' : 'text-slate-300'
-                            }`}
-                          >
-                            {val}
-                          </td>
-                        );
-                      })}
-                      <td className="border border-slate-300 px-1 py-1.5 text-center font-mono font-bold tabular-nums text-slate-900 align-middle">
-                        {crow.totalDisplay}
-                      </td>
-                      <td className="border border-slate-300 px-1 py-1.5 text-center font-mono font-semibold tabular-nums text-slate-800 align-middle">
-                        {crow.pctDisplay}
-                      </td>
-                      <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-700 align-middle">
-                        {crow.keterangan}
-                      </td>
-                    </tr>
-                  ))}
-                </>
-              )}
-            </tbody>
-
-            <tfoot>
-              {/* Total Nilai Kegiatan Per Hari */}
-              <tr className="bg-[#eef4fb] font-bold text-[#0f2942]">
-                <td
-                  colSpan={3}
-                  className="md:sticky md:left-0 z-10 bg-[#eef4fb] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-1.5 text-right uppercase tracking-wide"
-                >
-                  TOTAL NILAI KEGIATAN TERVERIFIKASI PER HARI
-                </td>
-                <td className="border border-slate-400 bg-[#eef4fb] px-2 py-1.5 text-center text-[9.5px] font-semibold text-slate-500">
-                  Akumulasi
-                </td>
-                {daysInMonth.map((dateStr, idx) => {
-                  const dayVal = matrixData.dailyGrandTotals[idx] || 0;
-                  return (
-                    <td
-                      key={`tot-${dateStr}`}
-                      className={`monthly-day-col border border-slate-400 px-0.5 py-1.5 text-center font-mono tabular-nums ${
-                        dayVal > 0 ? 'bg-sky-100/70 text-[#0B5A8E]' : ''
-                      }`}
-                    >
-                      {dayVal > 0 ? dayVal : ''}
-                    </td>
-                  );
-                })}
-                <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
-                  {matrixData.grandTotal}
-                </td>
-                <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
-                  {matrixData.grandPct}%
-                </td>
-                <td className="border border-slate-400 px-1.5 py-1.5 text-center font-mono">
-                  Maks: {matrixData.maxGrandTotal}
-                </td>
-              </tr>
-
-              {/* Pasien Kelolaan (Nama Pasien) */}
-              <tr className="bg-[#fffaf0] text-slate-900">
-                <td
-                  colSpan={3}
-                  className="md:sticky md:left-0 z-10 bg-[#fffaf0] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-2 text-right font-bold uppercase tracking-wide text-[#1e3a5f]"
-                >
-                  PASIEN KELOLAAN (NAMA PASIEN)
-                </td>
-                <td className="border border-slate-400 bg-[#fffaf0] px-2 py-2 text-center text-[9.5px] text-slate-500">
-                  Daftar Pasien
-                </td>
-                {daysInMonth.map((dateStr) => {
-                  const dayLogs = logsByDate.get(dateStr) || [];
-                  const names = Array.from(new Set(dayLogs.map((l) => l.patientName)));
-                  return (
-                    <td
-                      key={`pat-names-${dateStr}`}
-                      title={names.join(', ')}
-                      className={`monthly-day-col border border-slate-400 align-middle text-center ${
-                        names.length > 0 ? 'px-1.5 py-1' : 'px-0.5 py-1'
-                      }`}
-                    >
-                      {names.length > 0 && (
-                        <div className="monthly-patient-names flex flex-col items-stretch justify-center divide-y divide-amber-200/80">
-                          {names.map((name) => (
-                            <span
-                              key={name}
-                              className="block py-0.5 text-[9px] font-medium leading-snug text-slate-800 whitespace-nowrap"
-                            >
-                              {name}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-                <td
-                  colSpan={3}
-                  className="border border-slate-400 px-2 py-2 text-center font-bold text-[#1e3a5f]"
-                >
-                  {verifiedLogs.length} Pasien Terverifikasi
-                </td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-
-        {/* Signature Block */}
-        <div className="monthly-signatures mt-8 grid grid-cols-2 gap-8 text-[11px] text-slate-900 break-inside-avoid">
-          <div className="text-center">
-            <p>Mengetahui &amp; Menyatakan,</p>
-            <p className="font-bold">{formatSignatureRoleTitle(selectedNurse.role)}</p>
-            <div className="monthly-sig-box my-2 min-h-[56px] flex flex-col items-center justify-center gap-1">
-              {activeMonthlyReport?.nurseSignedBy ? (
-                <div className="monthly-sig-badge inline-flex flex-col items-center rounded-lg border border-sky-300 bg-sky-50/90 px-3 py-1.5 text-center">
-                  <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#0B5A8E]">
-                    <ShieldCheck className="h-3 w-3" />
-                    Pengesahan Digital Sah
-                  </span>
-                  <span className="text-[10.5px] font-bold text-slate-900 mt-0.5">
-                    {activeMonthlyReport.nurseSignedByName || selectedNurse.fullName}
-                  </span>
-                  <span className="font-mono text-[9px] text-[#0B5A8E]">
-                    {formatRoleTitle(activeMonthlyReport.nurseSignedRole || selectedNurse.role)} ·{' '}
-                    {formatSignatureTimestamp(
-                      activeMonthlyReport.nurseSignedAt || activeMonthlyReport.updatedAt
-                    ) || 'Tercatat Sistem'}
-                  </span>
-                  <span className="font-mono text-[8.5px] text-slate-500">
-                    ID: SIG-{activeMonthlyReport.nurseSignedBy.slice(0, 8).toUpperCase()}
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <span className="monthly-sig-placeholder text-[10px] italic text-slate-400">
-                    Belum disahkan secara digital
-                  </span>
-                  <div className="no-print mt-0.5">
-                    {canSignNurse ? (
-                      <button
-                        type="button"
-                        disabled={signingSlot !== null}
-                        onClick={handleSignNurse}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-[#094a75] disabled:opacity-60"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        {signingSlot === 'nurse' ? 'Mengesahkan...' : 'Sahkan Digital'}
-                      </button>
-                    ) : (
-                      <div className="inline-flex items-start gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[10px] text-slate-500 max-w-[260px]">
-                        <Lock className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
-                        <span>
-                          Hanya akun {selectedNurse.fullName} yang dapat menandatangani laporan ini.
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-            <p className="font-bold uppercase">( {selectedNurse.fullName} )</p>
-            <p className="font-mono text-[10px] text-slate-600">
-              NIP/NIRA: {selectedNurse.nip || '-'}
-            </p>
-          </div>
-
-          <div className="text-center">
-            <p>Diverifikasi &amp; Disahkan oleh,</p>
-            <p className="font-bold">Kepala Ruang Hemodialisis</p>
-            <div className="monthly-sig-box my-2 min-h-[56px] flex flex-col items-center justify-center gap-1">
-              {activeMonthlyReport?.karuSignedBy ? (
-                <div className="monthly-sig-badge inline-flex flex-col items-center rounded-lg border border-emerald-300 bg-emerald-50/90 px-3 py-1.5 text-center">
-                  <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700">
-                    <ShieldCheck className="h-3 w-3" />
-                    Disetujui &amp; Disahkan Digital
-                  </span>
-                  <span className="text-[10.5px] font-bold text-slate-900 mt-0.5">
-                    {activeMonthlyReport.karuSignedByName || verifierInfo.name}
-                  </span>
-                  <span className="font-mono text-[9px] text-emerald-800">
-                    Kepala Ruang ·{' '}
-                    {formatSignatureTimestamp(
-                      activeMonthlyReport.karuSignedAt || activeMonthlyReport.updatedAt
-                    ) || 'Tercatat Sistem'}
-                  </span>
-                  <span className="font-mono text-[8.5px] text-slate-500">
-                    ID: SIG-{activeMonthlyReport.karuSignedBy.slice(0, 8).toUpperCase()}
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <span className="monthly-sig-placeholder text-[10px] italic text-slate-400">
-                    Belum disahkan Kepala Ruang
-                  </span>
-                  <div className="no-print mt-0.5">
-                    {canSignKaru ? (
-                      <button
-                        type="button"
-                        disabled={signingSlot !== null}
-                        onClick={handleSignKaru}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        {signingSlot === 'karu'
-                          ? 'Mengesahkan...'
-                          : 'Sahkan Digital (Kepala Ruang)'}
-                      </button>
-                    ) : (
-                      <div className="inline-flex items-start gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[10px] text-slate-500 max-w-[270px]">
-                        <Lock className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
-                        <span>
-                          Hanya Kepala Ruang yang dapat mengesahkan Laporan Bulanan. Akun{' '}
-                          {userProfile.role} tidak memiliki otoritas pengesahan.
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-            <p className="font-bold uppercase">( {verifierInfo.name} )</p>
-            <p className="font-mono text-[10px] text-slate-600">
-              NIP: {verifierInfo.nip || '-'}
-            </p>
-          </div>
-        </div>
-      </div>
+      <MonthlyMatrixSheet
+        sheetRef={sheetRef}
+        monthlyReportTitle={resolvedTemplate.monthlyReportTitle}
+        nurse={selectedNurse}
+        monthSlashLabel={monthSlashLabel}
+        periodMeta={periodMeta}
+        periodMode={periodMode}
+        daysInMonth={daysInMonth}
+        totalColumns={totalColumns}
+        monthlySpoSections={monthlySpoSections}
+        computed={selectedNurseComputed}
+        activeMonthlyReport={activeMonthlyReport}
+        verifierInfo={verifierInfo}
+        canSignNurse={canSignNurse}
+        canSignKaru={canSignKaru}
+        signingSlot={signingSlot}
+        userRole={userProfile.role}
+        onSignNurse={handleSignNurse}
+        onSignKaru={handleSignKaru}
+      />
 
       {/* Supporting Interactive Breakdown of Verified Patient Entries (Hidden in Print) */}
       <div className="no-print rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -2131,7 +2112,7 @@ export function MonthlyReportsPage({
           <div>
             <h3 className="text-sm font-semibold text-slate-900">
               Rincian Logbook Pasien Terverifikasi — {selectedNurse.fullName} (
-              {formatMonthLabel(monthKey)})
+              {periodMeta.periodLabel} · {periodMeta.periodRangeLabel})
             </h3>
             <p className="text-[11px] text-slate-500">
               Hanya tindakan dengan status Approved oleh PJ Shift atau Kepala Ruang yang dihitung
@@ -2146,7 +2127,8 @@ export function MonthlyReportsPage({
         {verifiedLogs.length === 0 ? (
           <div className="p-8 text-center text-xs text-slate-500">
             Belum ada logbook pasien berstatus <strong className="text-slate-700">Approved</strong>{' '}
-            untuk {selectedNurse.fullName} pada bulan {formatMonthLabel(monthKey)}.
+            untuk {selectedNurse.fullName} pada periode {periodMeta.periodLabel} (
+            {periodMeta.periodRangeLabel}).
           </div>
         ) : (
           <>
@@ -2351,6 +2333,501 @@ export function MonthlyReportsPage({
           onClose={() => setDetailEntryId(null)}
         />
       )}
+    </div>
+  );
+}
+
+function MonthlyMatrixSheet({
+  sheetRef,
+  monthlyReportTitle,
+  nurse,
+  monthSlashLabel,
+  periodMeta,
+  periodMode,
+  daysInMonth,
+  totalColumns,
+  monthlySpoSections,
+  computed,
+  activeMonthlyReport,
+  verifierInfo,
+  canSignNurse,
+  canSignKaru,
+  signingSlot,
+  userRole,
+  onSignNurse,
+  onSignKaru,
+}: {
+  sheetRef: React.RefObject<HTMLDivElement | null>;
+  monthlyReportTitle: string;
+  nurse: NurseOption;
+  monthSlashLabel: string;
+  periodMeta: ReturnType<typeof getMonthlyReportPeriod>;
+  periodMode: MonthlyPeriodMode;
+  daysInMonth: string[];
+  totalColumns: number;
+  monthlySpoSections: MonthlySpoSection[];
+  computed: ComputedNurseMonthlyData;
+  activeMonthlyReport: ReportEntry | null;
+  verifierInfo: VerifierInfo;
+  canSignNurse: boolean;
+  canSignKaru: boolean;
+  signingSlot: 'nurse' | 'karu' | null;
+  userRole: UserRole | string;
+  onSignNurse: () => void;
+  onSignKaru: () => void;
+}) {
+  const {
+    verifiedLogs,
+    logsByDate,
+    vascularLogsByDate,
+    activeWorkDays,
+    shiftCounts,
+    matrixData,
+    customMonthlyRows,
+  } = computed;
+
+  return (
+    <div
+      ref={sheetRef}
+      className="f4-print-sheet f4-monthly-landscape rounded-xl border border-slate-300 bg-white p-4 sm:p-6 shadow-sm"
+    >
+      {/* Document Header */}
+      <div className="monthly-doc-header text-center border-b-2 border-[#1e3a5f] pb-3 mb-3">
+        <h1 className="font-display text-sm sm:text-base font-extrabold tracking-wide text-slate-900 uppercase">
+          {monthlyReportTitle}
+        </h1>
+        <p className="mt-0.5 text-[11px] sm:text-xs font-bold tracking-wide text-slate-700 uppercase">
+          UNIT PELAYANAN HEMODIALISIS (DIALYSIS CENTER) - RS HAPPY LAND MEDICAL CENTRE
+        </p>
+      </div>
+
+      {/* Two-Column Staff & Period Metadata */}
+      <div className="monthly-meta-grid grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-1 text-[11px] text-slate-800 mb-3">
+        <div className="space-y-0.5">
+          <div className="grid grid-cols-[120px_10px_1fr]">
+            <span className="font-bold">Nama Staff</span>
+            <span>:</span>
+            <span className="font-bold uppercase">{nurse.fullName}</span>
+          </div>
+          <div className="grid grid-cols-[120px_10px_1fr]">
+            <span className="font-bold">NIP / NIRA</span>
+            <span>:</span>
+            <span className="font-mono">{nurse.nip || '-'}</span>
+          </div>
+          <div className="grid grid-cols-[120px_10px_1fr]">
+            <span className="font-bold">Jabatan / Akses</span>
+            <span>:</span>
+            <span>
+              {formatRoleTitle(nurse.role)} - Instalasi Hemodialisa RS Happy Land Medical Centre
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-0.5">
+          <div className="grid grid-cols-[130px_10px_1fr]">
+            <span className="font-bold">Bulan / Tahun</span>
+            <span>:</span>
+            <span className="font-semibold">{monthSlashLabel}</span>
+          </div>
+          <div className="grid grid-cols-[130px_10px_1fr]">
+            <span className="font-bold">Rekap Terverifikasi</span>
+            <span>:</span>
+            <span className="font-semibold tabular-nums">
+              {activeWorkDays} Hari Kerja · {verifiedLogs.length} Pasien Kelolaan Disahkan
+            </span>
+          </div>
+          <div className="grid grid-cols-[130px_10px_1fr]">
+            <span className="font-bold">Jumlah Shift</span>
+            <span>:</span>
+            <span className="tabular-nums">
+              {shiftCounts.pagi} Shift Pagi · {shiftCounts.siang} Shift Siang
+              {shiftCounts.malam > 0 ? ` · ${shiftCounts.malam} Shift Malam` : ''}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Matrix Table */}
+      <div className="f4-scroll-wrap max-h-[70vh] overflow-auto">
+        <table className="w-full border-collapse border border-slate-400 text-[10px] leading-tight text-slate-900">
+          <thead className="sticky top-0 z-20">
+            <tr className="bg-[#1e3a5f] text-white">
+              <th
+                rowSpan={2}
+                className="monthly-col-no w-[42px] min-w-[42px] max-w-[42px] md:sticky md:left-0 z-30 bg-[#1e3a5f] border border-slate-500 px-1.5 py-2 text-center font-bold"
+              >
+                NO
+              </th>
+              <th
+                rowSpan={2}
+                className="monthly-col-cat w-[140px] min-w-[140px] max-w-[140px] md:sticky md:left-[42px] z-30 bg-[#1e3a5f] border border-slate-500 px-2 py-2 text-left font-bold"
+              >
+                KATEGORI FASE ASUHAN
+              </th>
+              <th
+                rowSpan={2}
+                className="monthly-col-desc w-[228px] min-w-[228px] max-w-[228px] md:sticky md:left-[182px] z-30 bg-[#1e3a5f] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.25)] border border-slate-500 px-2 py-2 text-left font-bold"
+              >
+                URAIAN KEGIATAN SPESIFIK PERAWAT HEMODIALISIS
+              </th>
+              <th
+                rowSpan={2}
+                className="monthly-col-spo border border-slate-500 px-2 py-2 text-left font-bold min-w-[155px] max-w-[190px]"
+              >
+                STANDAR SPO / INDIKATOR MUTU
+              </th>
+              {periodMeta.dayGroups.map((grp, gIdx) => (
+                <th
+                  key={`${grp.monthKey}-${gIdx}`}
+                  colSpan={grp.dayCount}
+                  className={`border border-slate-500 px-1 py-1 text-center font-bold uppercase tracking-wide ${
+                    gIdx > 0 ? 'border-l-2 border-l-amber-300 bg-[#164b75]' : ''
+                  }`}
+                >
+                  {grp.label}
+                </th>
+              ))}
+              <th
+                rowSpan={2}
+                className="monthly-col-total border border-slate-500 px-1.5 py-2 text-center font-bold w-11"
+              >
+                TOTAL
+              </th>
+              <th
+                rowSpan={2}
+                className="monthly-col-pct border border-slate-500 px-1.5 py-2 text-center font-bold w-14"
+              >
+                % CAPAIAN
+              </th>
+              <th
+                rowSpan={2}
+                className="monthly-col-ket border border-slate-500 px-2 py-2 text-center font-bold min-w-[78px]"
+              >
+                KETERANGAN
+              </th>
+            </tr>
+            <tr className="bg-[#274b7a] text-white">
+              {daysInMonth.map((dateStr, idx) => {
+                const hasVerified =
+                  (logsByDate.get(dateStr)?.length || 0) > 0 ||
+                  (vascularLogsByDate.get(dateStr)?.length || 0) > 0;
+                const dayNum = Number(dateStr.slice(8, 10));
+                const isMonthSplitBoundary =
+                  periodMode === 'payroll_23_22' && idx > 0 && dayNum === 1;
+                return (
+                  <th
+                    key={dateStr}
+                    title={formatDateId(dateStr)}
+                    className={`monthly-day-col border border-slate-500 px-0.5 py-1 text-center font-mono font-semibold w-[22px] min-w-[20px] ${
+                      isMonthSplitBoundary ? 'border-l-2 border-l-amber-300' : ''
+                    } ${hasVerified ? 'bg-[#0f6b76]' : ''}`}
+                  >
+                    {Number.isFinite(dayNum) && dayNum > 0 ? dayNum : idx + 1}
+                  </th>
+                );
+              })}
+            </tr>
+
+            {/* Summary Sub-header Row: Verified Patients Per Day */}
+            <tr className="bg-[#eef4fb] text-[#1e3a5f] font-bold">
+              <td
+                colSpan={3}
+                className="md:sticky md:left-0 z-30 bg-[#eef4fb] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-1.5 text-right uppercase tracking-wide"
+              >
+                JUMLAH PASIEN KELOLAAN TERVERIFIKASI PER HARI
+              </td>
+              <td className="border border-slate-400 bg-[#eef4fb] px-2 py-1.5 text-center text-[9.5px] font-semibold text-slate-500">
+                Harian
+              </td>
+              {daysInMonth.map((dateStr) => {
+                const count = logsByDate.get(dateStr)?.length || 0;
+                return (
+                  <td
+                    key={`pat-count-${dateStr}`}
+                    className={`monthly-day-col border border-slate-400 px-0.5 py-1.5 text-center font-mono tabular-nums ${
+                      count > 0 ? 'bg-teal-50 text-teal-800 font-bold' : ''
+                    }`}
+                  >
+                    {count > 0 ? count : ''}
+                  </td>
+                );
+              })}
+              <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
+                {verifiedLogs.length}
+              </td>
+              <td className="border border-slate-400 px-1 py-1.5 text-center font-mono">-</td>
+              <td className="border border-slate-400 px-1.5 py-1.5 text-center font-semibold">
+                Pasien Disahkan
+              </td>
+            </tr>
+          </thead>
+
+          <tbody>
+            {monthlySpoSections.map((section) => (
+              <FragmentSection
+                key={section.title}
+                section={section}
+                totalColumns={totalColumns}
+                daysInMonth={daysInMonth}
+                rowResults={matrixData.rowResults}
+              />
+            ))}
+
+            {customMonthlyRows.length > 0 && (
+              <>
+                <tr className="bg-[#e3edf7] text-[#153152]">
+                  <td
+                    colSpan={totalColumns}
+                    className="monthly-section-title border border-slate-400 px-2 py-1.5 font-bold tracking-wide uppercase"
+                  >
+                    <span className="md:sticky md:left-2 inline-block">
+                      REKAPITULASI PENGINPUTAN TTV &amp; KOLOM TAMBAHAN (SESUAI TEMPLATE LOGBOOK)
+                    </span>
+                  </td>
+                </tr>
+                {customMonthlyRows.map((crow) => (
+                  <tr key={crow.key} className="bg-white hover:bg-slate-50/70">
+                    <td className="w-[42px] min-w-[42px] max-w-[42px] md:sticky md:left-0 z-10 bg-white border border-slate-300 px-1.5 py-1.5 text-center font-mono font-bold text-slate-800 align-top">
+                      {crow.no}
+                    </td>
+                    <td className="w-[140px] min-w-[140px] max-w-[140px] md:sticky md:left-[42px] z-10 bg-white border border-slate-300 px-2 py-1.5 font-semibold text-slate-900 align-top">
+                      {crow.category}
+                    </td>
+                    <td className="w-[228px] min-w-[228px] max-w-[228px] md:sticky md:left-[182px] z-10 bg-white md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)] border border-slate-300 px-2 py-1.5 text-slate-700 align-top">
+                      {crow.description}
+                    </td>
+                    <td className="border border-slate-300 px-2 py-1.5 italic text-slate-500 align-top">
+                      {crow.standard}
+                    </td>
+                    {daysInMonth.map((dateStr, idx) => {
+                      const val = crow.dailyDisplay[idx] || '';
+                      const title = crow.dailyTitles[idx] || '';
+                      return (
+                        <td
+                          key={`${crow.key}-${dateStr}`}
+                          title={title || undefined}
+                          className={`monthly-day-col border border-slate-300 px-0.5 py-1.5 text-center font-mono tabular-nums align-middle ${
+                            val ? 'bg-sky-50/80 font-bold text-[#0e4e78]' : 'text-slate-300'
+                          }`}
+                        >
+                          {val}
+                        </td>
+                      );
+                    })}
+                    <td className="border border-slate-300 px-1 py-1.5 text-center font-mono font-bold tabular-nums text-slate-900 align-middle">
+                      {crow.totalDisplay}
+                    </td>
+                    <td className="border border-slate-300 px-1 py-1.5 text-center font-mono font-semibold tabular-nums text-slate-800 align-middle">
+                      {crow.pctDisplay}
+                    </td>
+                    <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-700 align-middle">
+                      {crow.keterangan}
+                    </td>
+                  </tr>
+                ))}
+              </>
+            )}
+          </tbody>
+
+          <tfoot>
+            {/* Total Nilai Kegiatan Per Hari */}
+            <tr className="bg-[#eef4fb] font-bold text-[#0f2942]">
+              <td
+                colSpan={3}
+                className="md:sticky md:left-0 z-10 bg-[#eef4fb] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-1.5 text-right uppercase tracking-wide"
+              >
+                TOTAL NILAI KEGIATAN TERVERIFIKASI PER HARI
+              </td>
+              <td className="border border-slate-400 bg-[#eef4fb] px-2 py-1.5 text-center text-[9.5px] font-semibold text-slate-500">
+                Akumulasi
+              </td>
+              {daysInMonth.map((dateStr, idx) => {
+                const dayVal = matrixData.dailyGrandTotals[idx] || 0;
+                return (
+                  <td
+                    key={`tot-${dateStr}`}
+                    className={`monthly-day-col border border-slate-400 px-0.5 py-1.5 text-center font-mono tabular-nums ${
+                      dayVal > 0 ? 'bg-sky-100/70 text-[#0B5A8E]' : ''
+                    }`}
+                  >
+                    {dayVal > 0 ? dayVal : ''}
+                  </td>
+                );
+              })}
+              <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
+                {matrixData.grandTotal}
+              </td>
+              <td className="border border-slate-400 px-1 py-1.5 text-center font-mono tabular-nums">
+                {matrixData.grandPct}%
+              </td>
+              <td className="border border-slate-400 px-1.5 py-1.5 text-center font-mono">
+                Maks: {matrixData.maxGrandTotal}
+              </td>
+            </tr>
+
+            {/* Pasien Kelolaan (Nama Pasien) */}
+            <tr className="bg-[#fffaf0] text-slate-900">
+              <td
+                colSpan={3}
+                className="md:sticky md:left-0 z-10 bg-[#fffaf0] md:shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)] border border-slate-400 px-2 py-2 text-right font-bold uppercase tracking-wide text-[#1e3a5f]"
+              >
+                PASIEN KELOLAAN (NAMA PASIEN)
+              </td>
+              <td className="border border-slate-400 bg-[#fffaf0] px-2 py-2 text-center text-[9.5px] text-slate-500">
+                Daftar Pasien
+              </td>
+              {daysInMonth.map((dateStr) => {
+                const dayLogs = logsByDate.get(dateStr) || [];
+                const names = Array.from(new Set(dayLogs.map((l) => l.patientName)));
+                return (
+                  <td
+                    key={`pat-names-${dateStr}`}
+                    title={names.join(', ')}
+                    className={`monthly-day-col border border-slate-400 align-middle text-center ${
+                      names.length > 0 ? 'px-1.5 py-1' : 'px-0.5 py-1'
+                    }`}
+                  >
+                    {names.length > 0 && (
+                      <div className="monthly-patient-names flex flex-col items-stretch justify-center divide-y divide-amber-200/80">
+                        {names.map((name) => (
+                          <span
+                            key={name}
+                            className="block py-0.5 text-[9px] font-medium leading-snug text-slate-800 whitespace-nowrap"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                );
+              })}
+              <td
+                colSpan={3}
+                className="border border-slate-400 px-2 py-2 text-center font-bold text-[#1e3a5f]"
+              >
+                {verifiedLogs.length} Pasien Terverifikasi
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Signature Block */}
+      <div className="monthly-signatures mt-8 grid grid-cols-2 gap-8 text-[11px] text-slate-900 break-inside-avoid">
+        <div className="text-center">
+          <p>Mengetahui &amp; Menyatakan,</p>
+          <p className="font-bold">{formatSignatureRoleTitle(nurse.role)}</p>
+          <div className="monthly-sig-box my-2 min-h-[56px] flex flex-col items-center justify-center gap-1">
+            {activeMonthlyReport?.nurseSignedBy ? (
+              <div className="monthly-sig-badge inline-flex flex-col items-center rounded-lg border border-sky-300 bg-sky-50/90 px-3 py-1.5 text-center">
+                <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-[#0B5A8E]">
+                  <ShieldCheck className="h-3 w-3" />
+                  Pengesahan Digital Sah
+                </span>
+                <span className="text-[10.5px] font-bold text-slate-900 mt-0.5">
+                  {activeMonthlyReport.nurseSignedByName || nurse.fullName}
+                </span>
+                <span className="font-mono text-[9px] text-[#0B5A8E]">
+                  {formatRoleTitle(activeMonthlyReport.nurseSignedRole || nurse.role)} ·{' '}
+                  {formatSignatureTimestamp(
+                    activeMonthlyReport.nurseSignedAt || activeMonthlyReport.updatedAt
+                  ) || 'Tercatat Sistem'}
+                </span>
+                <span className="font-mono text-[8.5px] text-slate-500">
+                  ID: SIG-{activeMonthlyReport.nurseSignedBy.slice(0, 8).toUpperCase()}
+                </span>
+              </div>
+            ) : (
+              <>
+                <span className="monthly-sig-placeholder text-[10px] italic text-slate-400">
+                  Belum disahkan secara digital
+                </span>
+                <div className="no-print mt-0.5">
+                  {canSignNurse ? (
+                    <button
+                      type="button"
+                      disabled={signingSlot !== null}
+                      onClick={onSignNurse}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B5A8E] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-[#094a75] disabled:opacity-60"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {signingSlot === 'nurse' ? 'Mengesahkan...' : 'Sahkan Digital'}
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-start gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[10px] text-slate-500 max-w-[260px]">
+                      <Lock className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
+                      <span>
+                        Hanya akun {nurse.fullName} yang dapat menandatangani laporan ini.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+          <p className="font-bold uppercase">( {nurse.fullName} )</p>
+          <p className="font-mono text-[10px] text-slate-600">NIP/NIRA: {nurse.nip || '-'}</p>
+        </div>
+
+        <div className="text-center">
+          <p>Diverifikasi &amp; Disahkan oleh,</p>
+          <p className="font-bold">{verifierInfo.roleTitle}</p>
+          <div className="monthly-sig-box my-2 min-h-[56px] flex flex-col items-center justify-center gap-1">
+            {activeMonthlyReport?.karuSignedBy ? (
+              <div className="monthly-sig-badge inline-flex flex-col items-center rounded-lg border border-emerald-300 bg-emerald-50/90 px-3 py-1.5 text-center">
+                <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold uppercase tracking-wider text-emerald-700">
+                  <ShieldCheck className="h-3 w-3" />
+                  Disetujui &amp; Disahkan Digital
+                </span>
+                <span className="text-[10.5px] font-bold text-slate-900 mt-0.5">
+                  {activeMonthlyReport.karuSignedByName || verifierInfo.name}
+                </span>
+                <span className="font-mono text-[9px] text-emerald-800">
+                  {verifierInfo.signerShortLabel} ·{' '}
+                  {formatSignatureTimestamp(
+                    activeMonthlyReport.karuSignedAt || activeMonthlyReport.updatedAt
+                  ) || 'Tercatat Sistem'}
+                </span>
+                <span className="font-mono text-[8.5px] text-slate-500">
+                  ID: SIG-{activeMonthlyReport.karuSignedBy.slice(0, 8).toUpperCase()}
+                </span>
+              </div>
+            ) : (
+              <>
+                <span className="monthly-sig-placeholder text-[10px] italic text-slate-400">
+                  {verifierInfo.unsignedLabel}
+                </span>
+                <div className="no-print mt-0.5">
+                  {canSignKaru ? (
+                    <button
+                      type="button"
+                      disabled={signingSlot !== null}
+                      onClick={onSignKaru}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {signingSlot === 'karu'
+                        ? 'Mengesahkan...'
+                        : verifierInfo.buttonLabel}
+                    </button>
+                  ) : (
+                    <div className="inline-flex items-start gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-[10px] text-slate-500 max-w-[270px]">
+                      <Lock className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
+                      <span>
+                        {verifierInfo.lockedReasonLabel} Akun {userRole} tidak memiliki otoritas
+                        pengesahan.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+          <p className="font-bold uppercase">( {verifierInfo.name} )</p>
+          <p className="font-mono text-[10px] text-slate-600">NIP: {verifierInfo.nip || '-'}</p>
+        </div>
+      </div>
     </div>
   );
 }

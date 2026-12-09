@@ -1392,7 +1392,7 @@ export interface MonthlyRecapExcelInput {
     grandTotal: number;
     maxGrandTotal: number;
     pct: number;
-    approvalStatus: 'Sah Final' | 'Menunggu Ka. Ruang' | 'Belum Disahkan';
+    approvalStatus: 'Sah Final' | 'Menunggu Ka. Ruang' | 'Menunggu Koord. Unit' | 'Belum Disahkan';
   }>;
 }
 
@@ -1472,13 +1472,15 @@ export async function exportMonthlyRecapExcel(input: MonthlyRecapExcelInput): Pr
     const appBg =
       item.approvalStatus === 'Sah Final'
         ? 'FFECFDF5'
-        : item.approvalStatus === 'Menunggu Ka. Ruang'
+        : item.approvalStatus === 'Menunggu Ka. Ruang' ||
+          item.approvalStatus === 'Menunggu Koord. Unit'
         ? 'FFF0F9FF'
         : bg;
     const appFg =
       item.approvalStatus === 'Sah Final'
         ? 'FF047857'
-        : item.approvalStatus === 'Menunggu Ka. Ruang'
+        : item.approvalStatus === 'Menunggu Ka. Ruang' ||
+          item.approvalStatus === 'Menunggu Koord. Unit'
         ? 'FF0B5A8E'
         : 'FF64748B';
 
@@ -1523,6 +1525,11 @@ export interface MonthlyMatrixExcelInput {
   staffRoleSignatureTitle: string;
   monthSlashLabel: string;
   monthUpperLabel: string;
+  sheetName?: string;
+  dayGroups?: Array<{
+    label: string;
+    dayCount: number;
+  }>;
   activeWorkDays: number;
   verifiedPatientCount: number;
   shiftSummaryText: string;
@@ -1573,14 +1580,16 @@ export interface MonthlyMatrixExcelInput {
     fallbackName: string;
     nip: string;
   };
+  verifierRoleTitle?: string;
+  unsignedVerifierLabel?: string;
 }
 
 export async function exportMonthlyMatrixExcel(input: MonthlyMatrixExcelInput): Promise<void> {
   const wb = new ExcelJS.Workbook();
   const dayCount = input.daysInMonth.length;
-  const totalCols = 4 + dayCount + 3; // NO, CAT, DESC, SPO, 1..N, TOTAL, % CAPAIAN, KETERANGAN
+  const totalCols = 4 + dayCount + 3; // NO, CAT, DESC, SPO, days..., TOTAL, % CAPAIAN, KETERANGAN
 
-  const ws = wb.addWorksheet(sanitizeSheetName(`Matriks 1-${dayCount}`), {
+  const ws = wb.addWorksheet(sanitizeSheetName(input.sheetName || `Matriks 1-${dayCount}`), {
     views: [{ state: 'frozen', xSplit: 4, ySplit: 10 }],
     pageSetup: { paperSize: 8 as ExcelJS.PaperSize, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
@@ -1680,19 +1689,38 @@ export async function exportMonthlyMatrixExcel(input: MonthlyMatrixExcelInput): 
     c.alignment = { vertical: 'middle', horizontal: fc.align, wrapText: true };
   }
 
-  const dayStartLetter = ws.getColumn(5).letter;
-  const dayEndLetter = ws.getColumn(4 + dayCount).letter;
-  ws.mergeCells(`${dayStartLetter}8:${dayEndLetter}8`);
-  const dayGroupCell = ws.getCell(`${dayStartLetter}8`);
-  dayGroupCell.value = `TANGGAL PELAKSANAAN TERVERIFIKASI (${input.monthUpperLabel})`;
-  dayGroupCell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
-  dayGroupCell.fill = solidFill('FF1E3A5F');
-  dayGroupCell.border = makeBorder('FF64748B');
-  dayGroupCell.alignment = { vertical: 'middle', horizontal: 'center' };
+  const dayGroups =
+    input.dayGroups && input.dayGroups.length > 0
+      ? input.dayGroups
+      : [
+          {
+            label: `TANGGAL PELAKSANAAN TERVERIFIKASI (${input.monthUpperLabel})`,
+            dayCount,
+          },
+        ];
+
+  let groupColCursor = 5;
+  dayGroups.forEach((grp, gIdx) => {
+    if (grp.dayCount <= 0) return;
+    const grpStartLetter = ws.getColumn(groupColCursor).letter;
+    const grpEndLetter = ws.getColumn(groupColCursor + grp.dayCount - 1).letter;
+    if (grpStartLetter !== grpEndLetter) {
+      ws.mergeCells(`${grpStartLetter}8:${grpEndLetter}8`);
+    }
+    const dayGroupCell = ws.getCell(`${grpStartLetter}8`);
+    dayGroupCell.value = grp.label;
+    dayGroupCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
+    dayGroupCell.fill = solidFill(gIdx % 2 === 0 ? 'FF1E3A5F' : 'FF164B75');
+    dayGroupCell.border = makeBorder('FF64748B');
+    dayGroupCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    groupColCursor += grp.dayCount;
+  });
 
   for (let i = 0; i < dayCount; i++) {
     const cell = ws.getRow(9).getCell(5 + i);
-    cell.value = i + 1;
+    const dateStr = input.daysInMonth[i] || '';
+    const dayNum = Number(dateStr.slice(8, 10));
+    cell.value = Number.isFinite(dayNum) && dayNum > 0 ? dayNum : i + 1;
     cell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FFFFFFFF' } };
     cell.fill = solidFill(input.dayActiveFlags[i] ? 'FF0F6B76' : 'FF274B7A');
     cell.border = makeBorder('FF64748B');
@@ -2041,10 +2069,10 @@ export async function exportMonthlyMatrixExcel(input: MonthlyMatrixExcelInput): 
   const sRight = ws.getCell(`${rightSigStartLetter}${curRow}`);
   sRight.value = formatSigText(
     'Diverifikasi & Disahkan oleh,',
-    'Kepala Ruang Hemodialisis',
+    input.verifierRoleTitle || 'Kepala Ruang Hemodialisis',
     input.karuSignature,
     'DISETUJUI & DISAHKAN DIGITAL',
-    'Belum disahkan Kepala Ruang'
+    input.unsignedVerifierLabel || 'Belum disahkan Kepala Ruang'
   );
   sRight.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF0F172A' } };
   sRight.fill = solidFill(input.karuSignature.signed ? 'FFECFDF5' : 'FFFFFFFF');

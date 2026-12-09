@@ -157,6 +157,155 @@ export function getDaysInMonth(monthKey: string): string[] {
   return days;
 }
 
+export type MonthlyPeriodMode = 'payroll_23_22' | 'calendar';
+
+export interface MonthlyReportDayGroup {
+  monthKey: string;
+  label: string;
+  dayCount: number;
+}
+
+export interface MonthlyReportPeriodMeta {
+  mode: MonthlyPeriodMode;
+  monthKey: string;
+  days: string[];
+  dayGroups: MonthlyReportDayGroup[];
+  startDate: string;
+  endDate: string;
+  sourceMonthKeys: string[];
+  periodLabel: string;
+  periodRangeLabel: string;
+  periodSlashLabel: string;
+  periodUpperLabel: string;
+  fileRangeTag: string;
+  reportIdPrefix: 'monthly' | 'monthly_cutoff23';
+}
+
+export function getDefaultPayrollMonthKey(dateStr?: string): string {
+  const target = dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : getTodayDateStr();
+  const [yearStr, monthStr, dayStr] = target.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  if (!year || !month || !day) return target.slice(0, 7);
+  if (day >= 23) {
+    const nextYear = month === 12 ? year + 1 : year;
+    const nextMonth = month === 12 ? 1 : month + 1;
+    return `${nextYear}-${String(nextMonth).padStart(2, '0')}`;
+  }
+  return `${yearStr}-${monthStr}`;
+}
+
+export function getMonthlyReportPeriod(
+  monthKey: string,
+  mode: MonthlyPeriodMode = 'payroll_23_22'
+): MonthlyReportPeriodMeta {
+  const [yearStr, monthStr] = monthKey.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+
+  if (!year || !month || month < 1 || month > 12) {
+    const fallbackDays = getDaysInMonth(monthKey);
+    return {
+      mode,
+      monthKey,
+      days: fallbackDays,
+      dayGroups: [{ monthKey, label: monthKey, dayCount: fallbackDays.length }],
+      startDate: fallbackDays[0] || `${monthKey}-01`,
+      endDate: fallbackDays[fallbackDays.length - 1] || `${monthKey}-31`,
+      sourceMonthKeys: [monthKey],
+      periodLabel: monthKey,
+      periodRangeLabel: monthKey,
+      periodSlashLabel: monthKey,
+      periodUpperLabel: monthKey.toUpperCase(),
+      fileRangeTag: '',
+      reportIdPrefix: mode === 'payroll_23_22' ? 'monthly_cutoff23' : 'monthly',
+    };
+  }
+
+  const currName = MONTH_NAMES_ID[month - 1] || monthStr;
+  const currShort = MONTH_SHORT_ID[month - 1] || monthStr;
+
+  if (mode === 'calendar') {
+    const days = getDaysInMonth(monthKey);
+    const totalDays = days.length;
+    return {
+      mode: 'calendar',
+      monthKey,
+      days,
+      dayGroups: [
+        {
+          monthKey,
+          label: `TANGGAL PELAKSANAAN TERVERIFIKASI (${currName.toUpperCase()} / ${year})`,
+          dayCount: totalDays,
+        },
+      ],
+      startDate: days[0] || `${monthKey}-01`,
+      endDate: days[totalDays - 1] || `${monthKey}-${String(totalDays).padStart(2, '0')}`,
+      sourceMonthKeys: [monthKey],
+      periodLabel: `${currName} ${year}`,
+      periodRangeLabel: `1 – ${totalDays} ${currShort} ${year}`,
+      periodSlashLabel: `${currName} / ${year}`,
+      periodUpperLabel: `${currName.toUpperCase()} / ${year}`,
+      fileRangeTag: '',
+      reportIdPrefix: 'monthly',
+    };
+  }
+
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevMonthKey = `${prevYear}-${String(prevMonth).padStart(2, '0')}`;
+  const prevTotalDays = new Date(prevYear, prevMonth, 0).getDate();
+  const prevShort = MONTH_SHORT_ID[prevMonth - 1] || String(prevMonth);
+
+  const prevDays: string[] = [];
+  for (let d = 23; d <= prevTotalDays; d++) {
+    prevDays.push(`${prevMonthKey}-${String(d).padStart(2, '0')}`);
+  }
+  const currDays: string[] = [];
+  for (let d = 1; d <= 22; d++) {
+    currDays.push(`${monthKey}-${String(d).padStart(2, '0')}`);
+  }
+
+  const days = [...prevDays, ...currDays];
+  const periodRangeLabel =
+    prevYear === year
+      ? `23 ${prevShort} – 22 ${currShort} ${year}`
+      : `23 ${prevShort} ${prevYear} – 22 ${currShort} ${year}`;
+  const fileRangeTag =
+    prevYear === year
+      ? `23 ${prevShort}-22 ${currShort} ${year}`
+      : `23 ${prevShort} ${prevYear}-22 ${currShort} ${year}`;
+
+  return {
+    mode: 'payroll_23_22',
+    monthKey,
+    days,
+    dayGroups: [
+      {
+        monthKey: prevMonthKey,
+        label: `${prevShort.toUpperCase()} ${prevYear} (23–${prevTotalDays})`,
+        dayCount: prevDays.length,
+      },
+      {
+        monthKey,
+        label: `${currShort.toUpperCase()} ${year} (1–22)`,
+        dayCount: currDays.length,
+      },
+    ],
+    startDate: prevDays[0],
+    endDate: currDays[currDays.length - 1],
+    sourceMonthKeys: [prevMonthKey, monthKey],
+    periodLabel: `${currName} ${year}`,
+    periodRangeLabel,
+    periodSlashLabel: `${currName} / ${year} (${periodRangeLabel})`,
+    periodUpperLabel: `${periodRangeLabel.toUpperCase()}`,
+    fileRangeTag,
+    reportIdPrefix: 'monthly_cutoff23',
+  };
+}
+
+
 export const DAY_NAMES_ID = [
   'Minggu',
   'Senin',

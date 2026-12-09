@@ -38,7 +38,7 @@ function getPrintableTargetPx(orientation: F4Orientation) {
   };
 }
 
-function sanitizePdfFilename(rawTitle?: string) {
+export function sanitizePdfFilename(rawTitle?: string) {
   const cleaned = (rawTitle || 'Laporan-HemoLog')
     .trim()
     .replace(/[\\/:*?"<>|]+/g, '-')
@@ -145,6 +145,91 @@ function computePrintLayout(
       : Math.max(bestWidth, targetWidth);
 
   return { finalWidth, finalZoom, targetWidth, targetHeight };
+}
+
+export async function appendSheetToF4Pdf(
+  existingPdf: jsPDF | null,
+  el: HTMLDivElement,
+  orientation: F4Orientation = 'landscape'
+): Promise<jsPDF> {
+  let offscreenHost: HTMLDivElement | null = null;
+  try {
+    if (document.fonts?.ready) {
+      await document.fonts.ready.catch(() => undefined);
+    }
+
+    offscreenHost = document.createElement('div');
+    offscreenHost.style.position = 'fixed';
+    offscreenHost.style.left = '-100000px';
+    offscreenHost.style.top = '0';
+    offscreenHost.style.pointerEvents = 'none';
+    offscreenHost.style.zIndex = '-1';
+    offscreenHost.setAttribute('aria-hidden', 'true');
+
+    const clone = el.cloneNode(true) as HTMLDivElement;
+    offscreenHost.appendChild(clone);
+    document.body.appendChild(offscreenHost);
+
+    const { finalWidth } = computePrintLayout(clone, orientation, 1);
+
+    clone.classList.add('f4-measuring');
+    clone.style.width = `${finalWidth}px`;
+    clone.style.backgroundColor = '#ffffff';
+
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    const elWidthPx = Math.max(clone.scrollWidth, finalWidth);
+    const totalHeightPx = Math.max(clone.scrollHeight, 1);
+
+    const pageWidthMm = orientation === 'landscape' ? F4_LONG_MM : F4_SHORT_MM;
+    const pageHeightMm = orientation === 'landscape' ? F4_SHORT_MM : F4_LONG_MM;
+    const printableWidthMm = pageWidthMm - MARGIN_MM * 2;
+    const printableHeightMm = pageHeightMm - MARGIN_MM * 2;
+
+    const sourceCanvas = await toCanvas(clone, {
+      backgroundColor: '#ffffff',
+      pixelRatio: 2,
+      cacheBust: true,
+      skipFonts: true,
+      width: elWidthPx,
+      height: totalHeightPx,
+      filter: (node: HTMLElement) =>
+        !(node instanceof HTMLElement && node.classList.contains('no-print')),
+    });
+
+    const pdf =
+      existingPdf ??
+      new jsPDF({
+        orientation,
+        unit: 'mm',
+        format: [F4_SHORT_MM, F4_LONG_MM],
+        compress: true,
+      });
+
+    if (existingPdf) {
+      pdf.addPage([F4_SHORT_MM, F4_LONG_MM], orientation);
+    }
+
+    const uniformMmPerPx = Math.min(printableWidthMm / elWidthPx, printableHeightMm / totalHeightPx);
+    const drawWidthMm = elWidthPx * uniformMmPerPx;
+    const drawHeightMm = totalHeightPx * uniformMmPerPx;
+    const dataUrl = sourceCanvas.toDataURL('image/png');
+    pdf.addImage(
+      dataUrl,
+      'PNG',
+      MARGIN_MM,
+      MARGIN_MM,
+      drawWidthMm,
+      drawHeightMm,
+      undefined,
+      'FAST'
+    );
+    return pdf;
+  } finally {
+    if (offscreenHost?.parentNode) {
+      offscreenHost.parentNode.removeChild(offscreenHost);
+    }
+  }
 }
 
 export function useF4OnePagePrint({
