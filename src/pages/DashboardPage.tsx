@@ -100,16 +100,15 @@ export function DashboardPage({
     void onEnsureMonthLoaded?.(selectedMonthKey);
   }, [selectedMonthKey, onEnsureMonthLoaded]);
 
-  if (!userProfile) return null;
-
-  const isAdmin = userProfile.role === 'Administrator';
-  const isCoordinator = userProfile.role === 'Koordinator Unit Hemodialisa';
+  const userUid = userProfile?.uid || '';
+  const isAdmin = userProfile?.role === 'Administrator';
+  const isCoordinator = userProfile?.role === 'Koordinator Unit Hemodialisa';
   const isManagerial =
-    userProfile.role === 'Managerial' || isCoordinator;
+    userProfile?.role === 'Managerial' || isCoordinator;
   const isClinical =
-    userProfile.role === 'Kepala Ruang' ||
-    userProfile.role === 'PJ Shift' ||
-    userProfile.role === 'Perawat Pelaksana';
+    userProfile?.role === 'Kepala Ruang' ||
+    userProfile?.role === 'PJ Shift' ||
+    userProfile?.role === 'Perawat Pelaksana';
 
   const availableYears = useMemo(() => {
     const years = new Set<number>([realYear - 1, realYear, realYear + 1]);
@@ -128,9 +127,9 @@ export function DashboardPage({
   const monthlyApprovedPersonal = useMemo(
     () =>
       approvedLogbooks.filter(
-        (l) => l.monthKey === selectedMonthKey && isNurseCreditedOnLogbook(l, userProfile.uid)
+        (l) => l.monthKey === selectedMonthKey && isNurseCreditedOnLogbook(l, userUid)
       ),
-    [approvedLogbooks, selectedMonthKey, userProfile.uid]
+    [approvedLogbooks, selectedMonthKey, userUid]
   );
 
   const personalActiveDaysCount = useMemo(
@@ -211,11 +210,13 @@ export function DashboardPage({
 
   const pendingCount = useMemo(
     () =>
-      logbooks.filter(
-        (l) =>
-          l.verificationStatus === 'Pending' &&
-          isLogbookAssignedToVerifier(l, userProfile, staffDirectory)
-      ).length,
+      userProfile
+        ? logbooks.filter(
+            (l) =>
+              l.verificationStatus === 'Pending' &&
+              isLogbookAssignedToVerifier(l, userProfile, staffDirectory)
+          ).length
+        : 0,
     [logbooks, userProfile, staffDirectory]
   );
 
@@ -317,6 +318,8 @@ export function DashboardPage({
       pct,
     };
   }, [regularPatients, logbooks, liveTodayDate, liveCurrentShift]);
+
+  if (!userProfile) return null;
 
   const handleSeedMaster = async () => {
     setSeeding(true);

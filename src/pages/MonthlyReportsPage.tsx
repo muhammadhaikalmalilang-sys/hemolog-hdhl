@@ -22,6 +22,7 @@ import { useLiveClock } from '../hooks/useLiveClock';
 import { sanitizePdfFilename, useF4OnePagePrint } from '../hooks/useF4OnePagePrint';
 import {
   exportAllStaffMonthlyPdf,
+  exportMonthlyRecapPdf,
   exportSingleStaffMonthlyPdf,
   type MonthlyPdfStaffPayload,
 } from '../lib/monthlyPdfExport';
@@ -795,7 +796,7 @@ export function MonthlyReportsPage({
     ? `Lap Bulanan-${monthKey} (${periodMeta.fileRangeTag})`
     : `Lap Bulanan-${monthKey}`;
   const [viewMode, setViewMode] = useState<'matrix' | 'recap'>('matrix');
-  const { handlePrint, handleDownloadPdf, downloadingPdf } = useF4OnePagePrint({
+  const { handlePrint, downloadingPdf } = useF4OnePagePrint({
     orientation: 'landscape',
     sheetRef,
     maxPages: viewMode === 'matrix' ? 2 : 1,
@@ -1554,11 +1555,27 @@ export function MonthlyReportsPage({
   };
 
   const handleDownloadSinglePdfFast = () => {
-    if (viewMode === 'recap') {
-      void handleDownloadPdf();
-      return;
-    }
     try {
+      if (viewMode === 'recap') {
+        const recapTitle = periodMeta.fileRangeTag
+          ? `Rekap Capaian Bulanan-${monthKey} (${periodMeta.fileRangeTag})`
+          : `Rekap Capaian Bulanan-${monthKey}`;
+        exportMonthlyRecapPdf(
+          {
+            monthSlashLabel,
+            periodRangeLabel: periodMeta.periodRangeLabel,
+            spoPointCount: allSpoItemIds.length,
+            rows: allNursesRecap,
+          },
+          recapTitle
+        );
+        showToast(
+          `PDF Rekapitulasi Capaian seluruh perawat (${periodMeta.periodLabel}) berhasil diunduh.`,
+          'success'
+        );
+        return;
+      }
+
       const payload = buildPdfPayloadForNurse(
         selectedNurse,
         selectedNurseComputed,
@@ -1724,7 +1741,10 @@ export function MonthlyReportsPage({
               {
                 id: 'pdf',
                 label: downloadingPdf ? 'Membuat PDF...' : 'Download PDF',
-                hint: 'Matriks F4 Landscape (Jelas)',
+                hint:
+                  viewMode === 'recap'
+                    ? 'Rekap F4 Landscape (Jelas)'
+                    : 'Matriks F4 Landscape (Jelas)',
                 icon: FileDown,
                 onClick: handleDownloadSinglePdfFast,
                 disabled: downloadingPdf || downloadingAllPdf,
@@ -1792,7 +1812,7 @@ export function MonthlyReportsPage({
       {viewMode === 'recap' ? (
         <div
           ref={sheetRef}
-          className="f4-print-sheet rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden"
+          className="f4-print-sheet f4-recap-landscape rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden"
         >
           <div className="px-5 py-4 border-b border-slate-200">
             <h3 className="inline-flex items-center gap-2 font-display text-sm sm:text-base font-bold text-slate-900">

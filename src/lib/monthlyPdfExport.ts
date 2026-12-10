@@ -1077,3 +1077,369 @@ export async function exportAllStaffMonthlyPdf(
 
   doc.save(sanitizePdfFilename(filename));
 }
+
+export interface MonthlyPdfRecapRow {
+  fullName: string;
+  nip: string;
+  roleLabel: string;
+  activeDays: number;
+  patientCount: number;
+  grandTotal: number;
+  maxGrandTotal: number;
+  pct: number;
+  approvalStatus: 'Sah Final' | 'Menunggu Ka. Ruang' | 'Menunggu Koord. Unit' | 'Belum Disahkan';
+}
+
+export interface MonthlyPdfRecapInput {
+  monthSlashLabel: string;
+  periodRangeLabel: string;
+  spoPointCount: number;
+  rows: MonthlyPdfRecapRow[];
+}
+
+export function exportMonthlyRecapPdf(
+  input: MonthlyPdfRecapInput,
+  filename: string
+): void {
+  const marginX = 10;
+  const marginTop = 9;
+  const marginBottom = 11;
+  const contentW = F4_PAGE_W - marginX * 2; // 310 mm
+  const maxY = F4_PAGE_H - marginBottom; // 204 mm
+
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: [F4_PAGE_H, F4_PAGE_W],
+    compress: true,
+  });
+
+  // Column widths summing strictly to 310 mm
+  const cols = [
+    { key: 'no', label: 'NO', w: 12, align: 'center' as const },
+    { key: 'name', label: 'NAMA PERAWAT & NIP', w: 78, align: 'left' as const },
+    { key: 'role', label: 'JABATAN', w: 48, align: 'center' as const },
+    { key: 'days', label: 'HARI DISAHKAN', w: 28, align: 'center' as const },
+    { key: 'patients', label: 'PASIEN KELOLAAN', w: 32, align: 'center' as const },
+    { key: 'spo', label: 'NILAI SPO / MAKS', w: 34, align: 'center' as const },
+    { key: 'pct', label: '% CAPAIAN', w: 28, align: 'center' as const },
+    { key: 'status', label: 'STATUS PENGESAHAN', w: 50, align: 'center' as const },
+  ];
+
+  const colX: number[] = [];
+  let cx = marginX;
+  for (const c of cols) {
+    colX.push(cx);
+    cx += c.w;
+  }
+
+  const totalPatients = input.rows.reduce((sum, r) => sum + r.patientCount, 0);
+  const sahFinalCount = input.rows.filter((r) => r.approvalStatus === 'Sah Final').length;
+  const scoredRows = input.rows.filter((r) => r.maxGrandTotal > 0);
+  const avgPct =
+    scoredRows.length > 0
+      ? Math.round(scoredRows.reduce((sum, r) => sum + r.pct, 0) / scoredRows.length)
+      : 0;
+
+  const drawRecapHeader = (isContinuation: boolean): number => {
+    let y = marginTop + 4;
+    if (!isContinuation) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13.5);
+      setTextCol(doc, COLOR_TEXT_DARK);
+      doc.text(
+        safePdfText(
+          `DAFTAR REKAPITULASI CAPAIAN LOGBOOK SELURUH PERAWAT (${input.monthSlashLabel.toUpperCase()})`
+        ),
+        F4_PAGE_W / 2,
+        y,
+        { align: 'center' }
+      );
+      y += 5;
+
+      doc.setFontSize(9.5);
+      setTextCol(doc, COLOR_TEXT_MUTED);
+      doc.text(
+        'UNIT PELAYANAN HEMODIALISIS (DIALYSIS CENTER) - RS HAPPY LAND MEDICAL CENTRE',
+        F4_PAGE_W / 2,
+        y,
+        { align: 'center' }
+      );
+      y += 3;
+
+      setDraw(doc, COLOR_NAVY);
+      doc.setLineWidth(0.6);
+      doc.line(marginX, y, marginX + contentW, y);
+      y += 5;
+
+      // Summary Metadata Strip
+      setFill(doc, COLOR_SUMMARY_BG);
+      setDraw(doc, COLOR_BORDER_LIGHT);
+      doc.setLineWidth(0.25);
+      doc.roundedRect(marginX, y - 3.5, contentW, 8.5, 1.5, 1.5, 'FD');
+
+      doc.setFontSize(8.8);
+      doc.setFont('helvetica', 'bold');
+      setTextCol(doc, COLOR_NAVY);
+      doc.text(
+        safePdfText(`Periode: ${input.periodRangeLabel} (${input.spoPointCount} Poin SPO)`),
+        marginX + 4,
+        y + 2
+      );
+      doc.text(
+        safePdfText(
+          `Total Staf: ${input.rows.length} Perawat  ·  Total Tindakan Sah: ${totalPatients} Pasien  ·  Rata-rata Capaian: ${avgPct}%  ·  Sah Final: ${sahFinalCount}/${input.rows.length}`
+        ),
+        marginX + contentW - 4,
+        y + 2,
+        { align: 'right' }
+      );
+      y += 7.5;
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      setTextCol(doc, COLOR_NAVY);
+      doc.text(
+        safePdfText(
+          `LANJUTAN DAFTAR REKAPITULASI CAPAIAN LOGBOOK SELURUH PERAWAT (${input.monthSlashLabel})`
+        ),
+        marginX,
+        y
+      );
+      y += 3;
+      setDraw(doc, COLOR_NAVY);
+      doc.setLineWidth(0.4);
+      doc.line(marginX, y, marginX + contentW, y);
+      y += 3;
+    }
+
+    // Table Header
+    const headH = 10;
+    doc.setLineWidth(0.25);
+    cols.forEach((col, i) => {
+      setFill(doc, COLOR_NAVY_ALT);
+      setDraw(doc, [39, 96, 141]);
+      doc.rect(colX[i], y, col.w, headH, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      setTextCol(doc, COLOR_WHITE);
+      const tx = col.align === 'left' ? colX[i] + 3 : colX[i] + col.w / 2;
+      doc.text(col.label, tx, y + 6.2, { align: col.align });
+    });
+
+    return y + headH;
+  };
+
+  let curY = drawRecapHeader(false);
+
+  if (input.rows.length === 0) {
+    setFill(doc, COLOR_WHITE);
+    setDraw(doc, COLOR_BORDER_LIGHT);
+    doc.rect(marginX, curY, contentW, 14, 'FD');
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9.5);
+    setTextCol(doc, COLOR_TEXT_MUTED);
+    doc.text('Belum ada data perawat pada direktori unit.', F4_PAGE_W / 2, curY + 8.5, {
+      align: 'center',
+    });
+    curY += 14;
+  } else {
+    input.rows.forEach((item, idx) => {
+      const rowH = 11.5;
+      if (curY + rowH > maxY) {
+        doc.addPage([F4_PAGE_H, F4_PAGE_W], 'landscape');
+        curY = drawRecapHeader(true);
+      }
+
+      const rowBg: RGB = idx % 2 === 0 ? COLOR_WHITE : [248, 250, 252];
+      const hasScore = item.maxGrandTotal > 0;
+      doc.setLineWidth(0.2);
+      setDraw(doc, COLOR_BORDER_LIGHT);
+
+      // Draw base cells
+      cols.forEach((col, i) => {
+        setFill(doc, rowBg);
+        doc.rect(colX[i], curY, col.w, rowH, 'FD');
+      });
+
+      // 0: NO
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      setTextCol(doc, COLOR_TEXT_MUTED);
+      doc.text(String(idx + 1), colX[0] + cols[0].w / 2, curY + 7, { align: 'center' });
+
+      // 1: NAMA PERAWAT & NIP
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.2);
+      setTextCol(doc, COLOR_TEXT_DARK);
+      doc.text(safePdfText(item.fullName).toUpperCase(), colX[1] + 3, curY + 4.8, {
+        maxWidth: cols[1].w - 6,
+      });
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      setTextCol(doc, COLOR_TEXT_MUTED);
+      doc.text(`NIP: ${safePdfText(item.nip || '-')}`, colX[1] + 3, curY + 9.2, {
+        maxWidth: cols[1].w - 6,
+      });
+
+      // 2: JABATAN
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.8);
+      setTextCol(doc, COLOR_TEXT_DARK);
+      doc.text(safePdfText(item.roleLabel), colX[2] + cols[2].w / 2, curY + 6.8, {
+        align: 'center',
+        maxWidth: cols[2].w - 4,
+      });
+
+      // 3: HARI DISAHKAN
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text(`${item.activeDays} Hari`, colX[3] + cols[3].w / 2, curY + 6.8, {
+        align: 'center',
+      });
+
+      // 4: PASIEN KELOLAAN
+      doc.text(`${item.patientCount} Pasien`, colX[4] + cols[4].w / 2, curY + 6.8, {
+        align: 'center',
+      });
+
+      // 5: NILAI SPO / MAKS
+      doc.setFont('helvetica', 'normal');
+      doc.text(
+        hasScore ? `${item.grandTotal} / ${item.maxGrandTotal}` : '-',
+        colX[5] + cols[5].w / 2,
+        curY + 6.8,
+        { align: 'center' }
+      );
+
+      // 6: % CAPAIAN (pill badge)
+      if (hasScore) {
+        const pctBg: RGB =
+          item.pct >= 90 ? [236, 253, 245] : item.pct >= 75 ? [240, 249, 255] : [255, 251, 235];
+        const pctFg: RGB =
+          item.pct >= 90 ? [4, 120, 87] : item.pct >= 75 ? [11, 90, 142] : [180, 83, 9];
+        const badgeW = 16;
+        const badgeH = 6.2;
+        const bx = colX[6] + (cols[6].w - badgeW) / 2;
+        const by = curY + (rowH - badgeH) / 2;
+        setFill(doc, pctBg);
+        setDraw(doc, pctFg);
+        doc.setLineWidth(0.2);
+        doc.roundedRect(bx, by, badgeW, badgeH, 1.2, 1.2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        setTextCol(doc, pctFg);
+        doc.text(`${item.pct}%`, colX[6] + cols[6].w / 2, curY + 6.9, { align: 'center' });
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        setTextCol(doc, COLOR_TEXT_MUTED);
+        doc.text('-', colX[6] + cols[6].w / 2, curY + 6.8, { align: 'center' });
+      }
+
+      // 7: STATUS PENGESAHAN
+      if (item.approvalStatus === 'Sah Final') {
+        const bw = 38;
+        const bh = 6.2;
+        const bx = colX[7] + (cols[7].w - bw) / 2;
+        const by = curY + (rowH - bh) / 2;
+        setFill(doc, COLOR_SIG_EMERALD_BG);
+        setDraw(doc, COLOR_SIG_EMERALD_BORDER);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(bx, by, bw, bh, 1.2, 1.2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        setTextCol(doc, COLOR_TEXT_EMERALD);
+        doc.text('Sah Final', colX[7] + cols[7].w / 2, curY + 6.8, { align: 'center' });
+      } else if (
+        item.approvalStatus === 'Menunggu Ka. Ruang' ||
+        item.approvalStatus === 'Menunggu Koord. Unit'
+      ) {
+        const bw = 42;
+        const bh = 6.2;
+        const bx = colX[7] + (cols[7].w - bw) / 2;
+        const by = curY + (rowH - bh) / 2;
+        setFill(doc, COLOR_SIG_SKY_BG);
+        setDraw(doc, COLOR_SIG_SKY_BORDER);
+        doc.setLineWidth(0.25);
+        doc.roundedRect(bx, by, bw, bh, 1.2, 1.2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        setTextCol(doc, COLOR_TEXT_NAVY);
+        doc.text(safePdfText(item.approvalStatus), colX[7] + cols[7].w / 2, curY + 6.8, {
+          align: 'center',
+        });
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        setTextCol(doc, COLOR_TEXT_MUTED);
+        doc.text('Belum Disahkan', colX[7] + cols[7].w / 2, curY + 6.8, { align: 'center' });
+      }
+
+      curY += rowH;
+    });
+
+    // Summary Totals Footer Row
+    const totH = 9.5;
+    if (curY + totH > maxY) {
+      doc.addPage([F4_PAGE_H, F4_PAGE_W], 'landscape');
+      curY = drawRecapHeader(true);
+    }
+    doc.setLineWidth(0.25);
+    setDraw(doc, COLOR_BORDER);
+
+    const spanLabelW = cols[0].w + cols[1].w + cols[2].w + cols[3].w;
+    setFill(doc, COLOR_SUMMARY_BG);
+    doc.rect(colX[0], curY, spanLabelW, totH, 'FD');
+    doc.rect(colX[4], curY, cols[4].w, totH, 'FD');
+    doc.rect(colX[5], curY, cols[5].w, totH, 'FD');
+    doc.rect(colX[6], curY, cols[6].w, totH, 'FD');
+    doc.rect(colX[7], curY, cols[7].w, totH, 'FD');
+
+    const totalSpoVal = input.rows.reduce((sum, r) => sum + r.grandTotal, 0);
+    const totalSpoMax = input.rows.reduce((sum, r) => sum + r.maxGrandTotal, 0);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    setTextCol(doc, COLOR_NAVY);
+    doc.text(
+      `TOTAL / REKAPITULASI UNIT (${input.rows.length} STAF)`,
+      colX[0] + spanLabelW - 4,
+      curY + 6,
+      { align: 'right' }
+    );
+    doc.text(`${totalPatients} Pasien`, colX[4] + cols[4].w / 2, curY + 6, { align: 'center' });
+    doc.text(
+      totalSpoMax > 0 ? `${totalSpoVal} / ${totalSpoMax}` : '-',
+      colX[5] + cols[5].w / 2,
+      curY + 6,
+      { align: 'center' }
+    );
+    doc.text(`${avgPct}% (Rata)`, colX[6] + cols[6].w / 2, curY + 6, { align: 'center' });
+    doc.text(`${sahFinalCount} / ${input.rows.length} Sah Final`, colX[7] + cols[7].w / 2, curY + 6, {
+      align: 'center',
+    });
+  }
+
+  // Stamp crisp page footers
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    setTextCol(doc, COLOR_TEXT_MUTED);
+    doc.text(
+      safePdfText(
+        `HemoLog HDHL · Rekapitulasi Capaian Logbook Seluruh Perawat · Periode ${input.periodRangeLabel}`
+      ),
+      marginX,
+      F4_PAGE_H - 5
+    );
+    doc.text(`Hal ${p} / ${totalPages}`, F4_PAGE_W - marginX, F4_PAGE_H - 5, {
+      align: 'right',
+    });
+  }
+
+  doc.save(sanitizePdfFilename(filename));
+}
+

@@ -5,7 +5,9 @@ import {
 import type {
   LogbookEntry,
   Patient,
+  PjShiftAssignmentEntry,
   ShiftType,
+  StaffDirectoryEntry,
   VerificationStatus,
   VerificationUnlockRule,
 } from '../types';
@@ -838,6 +840,100 @@ export function isLogbookAssignedToVerifier(
   }
 
   return true;
+}
+
+export interface AutoVerificationTarget {
+  targetVerifierRole: 'PJ Shift' | 'Kepala Ruang' | 'Koordinator Unit Hemodialisa';
+  targetVerifierId: string;
+  targetVerifierName: string;
+  targetVerifierNip: string;
+  isAssignedPjSubmitter: boolean;
+  isFallbackToKaru: boolean;
+  reasonText: string;
+}
+
+export function resolveAutoVerificationTarget({
+  submitter,
+  date,
+  shift,
+  staffDirectory,
+  pjShiftAssignments,
+}: {
+  submitter: { uid?: string; role?: string } | null | undefined;
+  date: string;
+  shift: ShiftType;
+  staffDirectory: StaffDirectoryEntry[];
+  pjShiftAssignments: PjShiftAssignmentEntry[];
+}): AutoVerificationTarget {
+  const karu = staffDirectory.find((s) => s.isActive && s.role === 'Kepala Ruang');
+  const coordinator = staffDirectory.find(
+    (s) => s.isActive && s.role === 'Koordinator Unit Hemodialisa'
+  );
+
+  // 1. Kepala Ruang -> Koordinator Unit Hemodialisa
+  if (submitter?.role === 'Kepala Ruang') {
+    return {
+      targetVerifierRole: 'Koordinator Unit Hemodialisa',
+      targetVerifierId: coordinator?.uid || '',
+      targetVerifierName: coordinator?.fullName || 'Koordinator Unit Hemodialisa',
+      targetVerifierNip: coordinator?.nip || '-',
+      isAssignedPjSubmitter: false,
+      isFallbackToKaru: false,
+      reasonText:
+        'Pengajuan Kepala Ruang otomatis ditujukan kepada Koordinator Unit Hemodialisa.',
+    };
+  }
+
+  const assignedPj = pjShiftAssignments.find((a) => a.date === date && a.shift === shift) || null;
+  const submitterUid = submitter?.uid || '';
+
+  // 2. PJ Shift yang sedang bertugas di tanggal & shift ini -> Kepala Ruang
+  if (
+    submitter?.role === 'PJ Shift' &&
+    assignedPj &&
+    assignedPj.pjNurseId &&
+    assignedPj.pjNurseId === submitterUid
+  ) {
+    return {
+      targetVerifierRole: 'Kepala Ruang',
+      targetVerifierId: karu?.uid || '',
+      targetVerifierName: karu?.fullName || 'Kepala Ruang',
+      targetVerifierNip: karu?.nip || '-',
+      isAssignedPjSubmitter: true,
+      isFallbackToKaru: false,
+      reasonText:
+        'Anda bertugas sebagai PJ Shift pada tanggal & shift ini, sehingga verifikasi otomatis diajukan kepada Kepala Ruang.',
+    };
+  }
+
+  // 3. Perawat Pelaksana & PJ Shift yang tidak bertugas -> PJ Shift yang bertugas di tanggal & shift ini
+  if (assignedPj && assignedPj.pjNurseId && assignedPj.pjNurseId !== submitterUid) {
+    const pjStaff = staffDirectory.find((s) => s.uid === assignedPj.pjNurseId);
+    if (!pjStaff || pjStaff.isActive) {
+      return {
+        targetVerifierRole: 'PJ Shift',
+        targetVerifierId: assignedPj.pjNurseId,
+        targetVerifierName: pjStaff?.fullName || assignedPj.pjNurseName,
+        targetVerifierNip: pjStaff?.nip || '-',
+        isAssignedPjSubmitter: false,
+        isFallbackToKaru: false,
+        reasonText:
+          'Verifikasi otomatis ditujukan kepada PJ Shift yang bertugas pada tanggal & shift ini.',
+      };
+    }
+  }
+
+  // 4. Opsi A Fallback -> Kepala Ruang apabila PJ Shift shift tersebut belum ditetapkan di Jadwal Dinas
+  return {
+    targetVerifierRole: 'Kepala Ruang',
+    targetVerifierId: karu?.uid || '',
+    targetVerifierName: karu?.fullName || 'Kepala Ruang',
+    targetVerifierNip: karu?.nip || '-',
+    isAssignedPjSubmitter: false,
+    isFallbackToKaru: true,
+    reasonText:
+      'PJ Shift bertugas pada tanggal & shift ini belum ditetapkan di Jadwal Dinas, sehingga verifikasi otomatis dialihkan ke Kepala Ruang.',
+  };
 }
 
 export function isLogbookCitoCase(

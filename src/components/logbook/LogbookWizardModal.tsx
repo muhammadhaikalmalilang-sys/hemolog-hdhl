@@ -62,6 +62,7 @@ import {
   getTodayDateStr,
   isPatientScheduledOnDay,
   isRegularPatient,
+  resolveAutoVerificationTarget,
 } from '../../lib/formatters';
 import { useAuth } from '../../context/AuthContext';
 import { useLiveClock } from '../../hooks/useLiveClock';
@@ -1234,16 +1235,7 @@ export function LogbookWizardModal({
     initialDetails?.section7?.epoNote || ''
   );
 
-  // Section 8: Submission Target
-  const [targetVerifierRole, setTargetVerifierRole] = useState<
-    'PJ Shift' | 'Kepala Ruang' | 'Koordinator Unit Hemodialisa'
-  >(() => {
-    if (!readOnly && !verifierEditMode && userProfile?.role === 'Kepala Ruang') {
-      return 'Koordinator Unit Hemodialisa';
-    }
-    return editingEntry?.targetVerifierRole || 'Kepala Ruang';
-  });
-  const [targetVerifierId, setTargetVerifierId] = useState(editingEntry?.targetVerifierId || '');
+  // Section 8: Submission Note & Confirmation (Verifier target is automatically resolved to 1 person)
   const [submissionNote, setSubmissionNote] = useState(
     editingEntry ? initialDetails?.section6.handoverSummary || '' : ''
   );
@@ -1465,12 +1457,6 @@ export function LogbookWizardModal({
     setEpoRoute(d?.section7?.epoRoute || 'Subkutan (SC)');
     setEpoNote(d?.section7?.epoNote || '');
 
-    setTargetVerifierRole(
-      !readOnly && !verifierEditMode && userProfile?.role === 'Kepala Ruang'
-        ? 'Koordinator Unit Hemodialisa'
-        : entry.targetVerifierRole || 'Kepala Ruang'
-    );
-    setTargetVerifierId(entry.targetVerifierId || '');
     setSubmissionNote(d?.section6.handoverSummary || '');
     setSubmissionConfirmed(entry.verificationStatus !== 'Draft');
   };
@@ -2307,47 +2293,58 @@ export function LogbookWizardModal({
     return undefined;
   }, [machines, machineId, editingEntry]);
 
-  const assignedPjForSlot = useMemo(() => {
-    return pjShiftAssignments.find((a) => a.date === date && a.shift === shift) || null;
-  }, [pjShiftAssignments, date, shift]);
-
-  const verifierCandidates = useMemo(() => {
-    const matching = staffDirectory.filter((s) => s.isActive && s.role === targetVerifierRole);
-    if (targetVerifierRole === 'PJ Shift') {
-      const submitterUid = editingEntry?.nurseId || userProfile?.uid;
-      const peers = matching.filter((s) => s.uid !== submitterUid);
-      const baseList = peers.length > 0 ? peers : matching;
-      if (assignedPjForSlot) {
-        const idx = baseList.findIndex((s) => s.uid === assignedPjForSlot.pjNurseId);
-        if (idx > 0) {
-          const ordered = [...baseList];
-          const [picked] = ordered.splice(idx, 1);
-          ordered.unshift(picked);
-          return ordered;
-        }
-      }
-      return baseList;
+  const submitterStaffInfo = useMemo(() => {
+    if ((readOnly || isVerifierEdit) && editingEntry?.nurseId) {
+      const matchedStaff = staffDirectory.find((s) => s.uid === editingEntry.nurseId);
+      return {
+        uid: editingEntry.nurseId,
+        role: matchedStaff?.role || 'Perawat Pelaksana',
+      };
     }
-    return matching;
+    return {
+      uid: userProfile?.uid || '',
+      role: userProfile?.role || 'Perawat Pelaksana',
+    };
   }, [
-    staffDirectory,
-    targetVerifierRole,
+    readOnly,
+    isVerifierEdit,
     editingEntry?.nurseId,
+    staffDirectory,
     userProfile?.uid,
-    assignedPjForSlot,
+    userProfile?.role,
   ]);
 
-  const resolvedVerifierId = useMemo(() => {
-    if (targetVerifierId && verifierCandidates.some((c) => c.uid === targetVerifierId)) {
-      return targetVerifierId;
-    }
-    return verifierCandidates[0]?.uid || '';
-  }, [targetVerifierId, verifierCandidates]);
+  const autoVerifierTarget = useMemo(() => {
+    const safeShiftValue: ShiftType =
+      shift === 'Siang' || shift === 'Malam' ? shift : 'Pagi';
+    return resolveAutoVerificationTarget({
+      submitter: submitterStaffInfo,
+      date,
+      shift: safeShiftValue,
+      staffDirectory,
+      pjShiftAssignments,
+    });
+  }, [submitterStaffInfo, date, shift, staffDirectory, pjShiftAssignments]);
 
-  const selectedVerifierObj = useMemo(
-    () => verifierCandidates.find((c) => c.uid === resolvedVerifierId) || null,
-    [verifierCandidates, resolvedVerifierId]
-  );
+  const effectiveTargetVerifier = useMemo(() => {
+    if ((readOnly || isVerifierEdit) && editingEntry?.targetVerifierName) {
+      const recordedStaff = editingEntry.targetVerifierId
+        ? staffDirectory.find((s) => s.uid === editingEntry.targetVerifierId)
+        : undefined;
+      return {
+        targetVerifierRole:
+          editingEntry.targetVerifierRole || autoVerifierTarget.targetVerifierRole,
+        targetVerifierId:
+          editingEntry.targetVerifierId || autoVerifierTarget.targetVerifierId,
+        targetVerifierName: editingEntry.targetVerifierName,
+        targetVerifierNip: recordedStaff?.nip || autoVerifierTarget.targetVerifierNip,
+        isAssignedPjSubmitter: autoVerifierTarget.isAssignedPjSubmitter,
+        isFallbackToKaru: false,
+        reasonText: autoVerifierTarget.reasonText,
+      };
+    }
+    return autoVerifierTarget;
+  }, [readOnly, isVerifierEdit, editingEntry, staffDirectory, autoVerifierTarget]);
 
   const vascularNurseOptions = useMemo(() => {
     const nurses = staffDirectory.filter(
@@ -2946,8 +2943,24 @@ export function LogbookWizardModal({
       }
     }
 
-    const selectedVerifier =
-      staffDirectory.find((s) => s.uid === resolvedVerifierId) || selectedVerifierObj || undefined;
+    const safeShiftForRouting: ShiftType =
+      shift === 'Siang' || shift === 'Malam' ? shift : 'Pagi';
+    const resolvedSubmissionTarget = isVerifierEdit && editingEntry
+      ? {
+          targetVerifierRole:
+            editingEntry.targetVerifierRole || effectiveTargetVerifier.targetVerifierRole,
+          targetVerifierId:
+            editingEntry.targetVerifierId || effectiveTargetVerifier.targetVerifierId,
+          targetVerifierName:
+            editingEntry.targetVerifierName || effectiveTargetVerifier.targetVerifierName,
+        }
+      : resolveAutoVerificationTarget({
+          submitter: submitterStaffInfo,
+          date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getTodayDateStr(),
+          shift: safeShiftForRouting,
+          staffDirectory,
+          pjShiftAssignments,
+        });
     const selectedVascularNurse = vascularNurseOptions.find((n) => n.uid === vascularNurseId);
     const selectedCitoAssistant = citoAssistantNurseOptions.find(
       (n) => n.uid === citoAssistantNurseId
@@ -3167,13 +3180,7 @@ export function LogbookWizardModal({
       | 'Kepala Ruang'
       | 'Koordinator Unit Hemodialisa' = isSubmitterKaru
       ? 'Koordinator Unit Hemodialisa'
-      : isVerifierEdit && editingEntry?.targetVerifierRole
-      ? editingEntry.targetVerifierRole
-      : targetVerifierRole === 'Koordinator Unit Hemodialisa'
-      ? 'Koordinator Unit Hemodialisa'
-      : targetVerifierRole === 'PJ Shift'
-      ? 'PJ Shift'
-      : 'Kepala Ruang';
+      : resolvedSubmissionTarget.targetVerifierRole;
 
     const payload = {
       patientId: pat.id,
@@ -3208,8 +3215,11 @@ export function LogbookWizardModal({
       ),
       verificationStatus: submitStatus,
       targetVerifierRole: safeTargetVerifierRole,
-      targetVerifierId: clampString(selectedVerifier?.uid || '', 128),
-      targetVerifierName: clampString(selectedVerifier?.fullName || safeTargetVerifierRole, 120),
+      targetVerifierId: clampString(resolvedSubmissionTarget.targetVerifierId || '', 128),
+      targetVerifierName: clampString(
+        resolvedSubmissionTarget.targetVerifierName || safeTargetVerifierRole,
+        120
+      ),
       wizardDetails,
     };
 
@@ -6324,54 +6334,34 @@ export function LogbookWizardModal({
                   Pengajuan Verifikasi Logbook
                 </h4>
 
-                {/* Tujuan Pengajuan Verifikasi */}
-                {isSubmitterKaru ? (
-                  <div className="flex items-center gap-2 border-b border-slate-100 pb-3 text-xs text-slate-700">
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0e4e78]" />
-                    <span>
-                      Tujuan verifikasi:{' '}
-                      <strong className="text-slate-900">Koordinator Unit Hemodialisa</strong>
-                    </span>
+                {/* Tujuan Pengajuan Verifikasi Otomatis (1 Orang Verifikator) */}
+                <div
+                  className={`flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs ${
+                    effectiveTargetVerifier.isFallbackToKaru
+                      ? 'border-amber-200 bg-amber-50/80 text-amber-900'
+                      : 'border-sky-200 bg-sky-50/70 text-slate-700'
+                  }`}
+                >
+                  {effectiveTargetVerifier.isFallbackToKaru ? (
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#0e4e78]" />
+                  )}
+                  <div className="space-y-0.5">
+                    <p className="font-semibold text-slate-900">
+                      Tujuan Verifikasi Otomatis:{' '}
+                      <span>{effectiveTargetVerifier.targetVerifierName.toUpperCase()}</span>{' '}
+                      <span className="font-normal text-slate-600">
+                        ({effectiveTargetVerifier.targetVerifierRole})
+                      </span>
+                    </p>
+                    <p className="text-[11px] leading-snug opacity-90">
+                      {effectiveTargetVerifier.reasonText}
+                    </p>
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    <span className="block text-[11px] font-semibold text-slate-600">
-                      Tujuan Verifikasi
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTargetVerifierRole('Kepala Ruang');
-                          setTargetVerifierId('');
-                        }}
-                        className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
-                          targetVerifierRole === 'Kepala Ruang'
-                            ? 'bg-white text-[#0e4e78] shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        Kepala Ruang
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTargetVerifierRole('PJ Shift');
-                          setTargetVerifierId('');
-                        }}
-                        className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
-                          targetVerifierRole === 'PJ Shift'
-                            ? 'bg-white text-[#0e4e78] shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        PJ Shift Lainnya
-                      </button>
-                    </div>
-                  </div>
-                )}
+                </div>
 
-                {/* Submitter & Target Verifier Dropdown */}
+                {/* Submitter & Locked Target Verifier Info */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 border-t border-slate-100 pt-3.5">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
@@ -6394,6 +6384,11 @@ export function LogbookWizardModal({
                         ? editingEntry.nurseNip || '-'
                         : userProfile?.nip || '-'}{' '}
                       {!readOnly && !isVerifierEdit && `· ${userProfile?.role || 'Perawat Pelaksana'}`}
+                      {effectiveTargetVerifier.isAssignedPjSubmitter && (
+                        <span className="ml-1 font-sans font-semibold text-[#0e4e78]">
+                          (PJ Shift Bertugas)
+                        </span>
+                      )}
                     </p>
                     {citoStatus === 'Ya' &&
                       (citoAssistantNurseOptions.find((n) => n.uid === citoAssistantNurseId)
@@ -6410,39 +6405,24 @@ export function LogbookWizardModal({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
-                      {targetVerifierRole === 'Koordinator Unit Hemodialisa'
+                      {effectiveTargetVerifier.targetVerifierRole === 'Koordinator Unit Hemodialisa'
                         ? 'Koordinator Unit Tujuan'
-                        : targetVerifierRole === 'Kepala Ruang'
+                        : effectiveTargetVerifier.targetVerifierRole === 'Kepala Ruang'
                         ? 'Kepala Ruang Tujuan'
-                        : 'PJ Shift Tujuan'}
+                        : 'PJ Shift Bertugas Tujuan'}
                     </label>
-                    <select
-                      value={resolvedVerifierId}
-                      onChange={(e) => setTargetVerifierId(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-[#0e4e78] focus:outline-none"
-                    >
-                      {verifierCandidates.length === 0 ? (
-                        <option value="">
-                          {readOnly && editingEntry?.targetVerifierName
-                            ? editingEntry.targetVerifierName.toUpperCase()
-                            : `Semua ${targetVerifierRole} Bertugas`}
-                        </option>
-                      ) : (
-                        verifierCandidates.map((c) => {
-                          const isDesignatedPj =
-                            targetVerifierRole === 'PJ Shift' &&
-                            assignedPjForSlot?.pjNurseId === c.uid;
-                          return (
-                            <option key={c.uid} value={c.uid}>
-                              {c.fullName.toUpperCase()}
-                              {isDesignatedPj ? ' (PJ SHIFT BERTUGAS)' : ''}
-                            </option>
-                          );
-                        })
-                      )}
-                    </select>
+                    <div className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-bold text-slate-900 flex items-center justify-between gap-2">
+                      <span className="truncate">
+                        {effectiveTargetVerifier.targetVerifierName.toUpperCase()}
+                      </span>
+                      <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#0e4e78]">
+                        {effectiveTargetVerifier.targetVerifierRole === 'PJ Shift'
+                          ? 'PJ Shift Bertugas'
+                          : effectiveTargetVerifier.targetVerifierRole}
+                      </span>
+                    </div>
                     <p className="mt-1 font-mono text-[10px] text-slate-500">
-                      NIP/NIRA: {selectedVerifierObj?.nip || '-'} · Shift {shift}
+                      NIP/NIRA: {effectiveTargetVerifier.targetVerifierNip || '-'} · Shift {shift}
                     </p>
                   </div>
                 </div>
@@ -6483,7 +6463,7 @@ export function LogbookWizardModal({
                   <span className="text-xs font-medium text-slate-700 leading-snug">
                     Data Bagian I–VII pasien{' '}
                     {selectedPatient ? selectedPatient.fullName.toUpperCase() : '-'} sudah diperiksa dan siap diverifikasi oleh{' '}
-                    {targetVerifierRole}.
+                    <strong>{effectiveTargetVerifier.targetVerifierName}</strong> ({effectiveTargetVerifier.targetVerifierRole}).
                   </span>
                 </label>
 

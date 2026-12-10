@@ -165,6 +165,7 @@ export function useUnitData() {
   const hydratedLogbookIdsRef = useRef<Set<string>>(new Set());
   const inflightDetailPromisesRef = useRef<Map<string, Promise<void>>>(new Map());
   const allLogbooksRawRef = useRef<LogbookEntry[]>([]);
+  const monthLogbookIdsRef = useRef<Map<string, string[]>>(new Map());
 
   const prunedLockIdsRef = useRef<Set<string>>(new Set());
   const prunedMachineLockIdsRef = useRef<Set<string>>(new Set());
@@ -239,6 +240,11 @@ export function useUnitData() {
         ]);
 
         if (sessionKeyRef.current !== capturedSessionKey) return;
+
+        monthLogbookIdsRef.current.set(
+          monthKey,
+          lbRows.map((r) => r.id)
+        );
 
         if (forceRefresh) {
           setAllLogbooksRaw((prev) => {
@@ -415,6 +421,16 @@ export function useUnitData() {
 
         if (sessionKeyRef.current !== capturedSessionKey) return;
 
+        const groupedArchiveIds = new Map<string, string[]>();
+        for (const r of lbRows) {
+          const list = groupedArchiveIds.get(r.monthKey);
+          if (list) list.push(r.id);
+          else groupedArchiveIds.set(r.monthKey, [r.id]);
+        }
+        groupedArchiveIds.forEach((ids, mk) => {
+          monthLogbookIdsRef.current.set(mk, ids);
+        });
+
         setAllLogbooksRaw((prev) => mergeLogbooksPreservingDetails(prev, lbRows));
         setAllReportsRaw((prev) => mergeManyByKey(prev, repRows, (r) => r.id));
         setSchedules((prev) => mergeManyByKey(prev, schedRows, (s) => s.id));
@@ -507,11 +523,17 @@ export function useUnitData() {
   const ensureMonthDetailsLoaded = useCallback(
     async (monthKey: string) => {
       await ensureMonthLoaded(monthKey);
-      const ids = allLogbooksRawRef.current
-        .filter((lb) => lb.monthKey === monthKey && !hydratedLogbookIdsRef.current.has(lb.id))
-        .map((lb) => lb.id);
-      if (ids.length > 0) {
-        await ensureLogbookDetailsByIds(ids);
+      const idSet = new Set<string>();
+      for (const id of monthLogbookIdsRef.current.get(monthKey) || []) {
+        if (!hydratedLogbookIdsRef.current.has(id)) idSet.add(id);
+      }
+      for (const lb of allLogbooksRawRef.current) {
+        if (lb.monthKey === monthKey && !hydratedLogbookIdsRef.current.has(lb.id)) {
+          idSet.add(lb.id);
+        }
+      }
+      if (idSet.size > 0) {
+        await ensureLogbookDetailsByIds(Array.from(idSet));
       }
     },
     [ensureMonthLoaded, ensureLogbookDetailsByIds]
@@ -519,11 +541,19 @@ export function useUnitData() {
 
   const ensureAllArchiveDetailsLoaded = useCallback(async () => {
     await ensureAllArchivesLoaded();
-    const ids = allLogbooksRawRef.current
-      .filter((lb) => !hydratedLogbookIdsRef.current.has(lb.id))
-      .map((lb) => lb.id);
-    if (ids.length > 0) {
-      await ensureLogbookDetailsByIds(ids);
+    const idSet = new Set<string>();
+    monthLogbookIdsRef.current.forEach((monthIds) => {
+      for (const id of monthIds) {
+        if (!hydratedLogbookIdsRef.current.has(id)) idSet.add(id);
+      }
+    });
+    for (const lb of allLogbooksRawRef.current) {
+      if (!hydratedLogbookIdsRef.current.has(lb.id)) {
+        idSet.add(lb.id);
+      }
+    }
+    if (idSet.size > 0) {
+      await ensureLogbookDetailsByIds(Array.from(idSet));
     }
   }, [ensureAllArchivesLoaded, ensureLogbookDetailsByIds]);
 
@@ -689,6 +719,7 @@ export function useUnitData() {
       allArchivesLoadedRef.current = false;
       hydratedLogbookIdsRef.current.clear();
       inflightDetailPromisesRef.current.clear();
+      monthLogbookIdsRef.current.clear();
       setAllArchivesLoaded(false);
       setLoading(false);
       return;
@@ -711,6 +742,7 @@ export function useUnitData() {
       allArchivesLoadedRef.current = false;
       hydratedLogbookIdsRef.current.clear();
       inflightDetailPromisesRef.current.clear();
+      monthLogbookIdsRef.current.clear();
       setAllArchivesLoaded(false);
       prunedLockIdsRef.current.clear();
       prunedMachineLockIdsRef.current.clear();
@@ -827,6 +859,11 @@ export function useUnitData() {
         ]);
 
         if (cancelled) return;
+
+        monthLogbookIdsRef.current.set(
+          activeMonthKey,
+          [...recentAndOpenLbRows, ...olderApprovedLbRows].map((r) => r.id)
+        );
 
         for (const item of recentAndOpenLbRows) {
           hydratedLogbookIdsRef.current.add(item.id);
